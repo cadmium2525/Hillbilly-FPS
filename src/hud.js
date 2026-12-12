@@ -60,8 +60,11 @@ export class Hud {
     this.reloading=p.reload>0;this.hidden=p.hidden;
     const status=p.disguised?'農家に擬態中':p.prone?(inCanal(p.x,p.z)?'用水路に伏せています':'伏せています'):'';
     const stealth=p.hidden?'隠れています':status&&p.exposed?'発見されやすい状態':'';
+    const spotted=p.disguised && !p.hidden && !p.exposed;
     const edge=Math.max(Math.abs(p.x),Math.abs(p.z))>LIMIT-.68;
-    put('state',!p.alive?'':edge?'フィールドの端です':p.protection>0?'保護中　発射で解除':[status,stealth].filter(Boolean).join('　/　'));
+    $('state').classList.toggle('spotted',spotted);
+    put('state',!p.alive?'':spotted?'擬態を見破られています':edge?'フィールドの端です':
+      p.protection>0?'保護中　発射で解除':[status,stealth].filter(Boolean).join('　/　'));
     $('prone').classList.toggle('active',p.prone);
     $('disguise').classList.toggle('active',p.disguised);
     $('reload').classList.toggle('active',this.reloading);

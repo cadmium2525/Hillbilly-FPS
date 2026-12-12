@@ -68,6 +68,20 @@ function visible(a, b) {
   return true;
 }
 
+function canSpot(a, b, d = distance(a, b)) {
+  if (!b.alive || b.protection) return false;
+  if (b.disguised) {
+    // A witness can still distinguish the player from a farmer. Other
+    // opponents only get a chance to recognize them during shot exposure.
+    if (!a.recognizesPlayer && !b.exposed) return false;
+  } else if (b.hidden) return false;
+  const range = b.exposed ? 40 : b.prone ? 16 : inRice(b.x, b.z) ? 27 : 34;
+  if (d > range) return false;
+  const angle = Math.abs(angleDiff(facing(b.x - a.x, b.z - a.z), a.yaw));
+  if (angle > 1.7 && d > 4 && !(b.exposed && d < 23)) return false;
+  return visible(a, b);
+}
+
 function free(x, z, pad = RADIUS) {
   if (Math.max(Math.abs(x), Math.abs(z)) + pad > LIMIT) return false;
   return !boxes.some(b => x > b.left - pad && x < b.right + pad &&
@@ -151,8 +165,9 @@ function move(a, dx, dz, speed, dt) {
   a.vz = (a.z - prevZ) / dt;
   a.speed = Math.hypot(a.vx, a.vz);
   a.y = ground(a.x, a.z);
-  a.hidden = a.exposed <= 0 && (a.disguised ||
-    (a.prone && (inCanal(a.x, a.z) || inRice(a.x, a.z))));
+  // Prone cover conceals a player from everyone. A disguise depends on
+  // which opponents have kept the player in sight this tick.
+  a.hidden = !a.exposed && a.prone && (inCanal(a.x, a.z) || inRice(a.x, a.z));
 }
 
 function reset(a, pos) {
@@ -160,6 +175,7 @@ function reset(a, pos) {
     ...pos, y: ground(pos.x, pos.z), speed: 0, vx: 0, vz: 0, alive: true, paint: 0,
     firing: 0, cooldown: 0, reload: 0, ammo: MAG, prone: false, disguised: false,
     hidden: false, exposed: 0, respawn: 0, protection: 0, target: null, lastSeen: null,
+    recognizesPlayer: false,
     think: 0, react: 0, burst: 0, goal: null, next: null, route: 0, hiding: 0
   });
 }
@@ -253,6 +269,9 @@ export class Simulation {
       else this.bot(a, dt);
     }
     this.advanceBalls(dt);
+    // Report successful concealment only after every observer has acted.
+    const p = this.player;
+    if (p.disguised) p.hidden = !p.exposed && !this.actors.some(a => a.alive && a.recognizesPlayer);
   }
 
   control(a, dt, input, pressed) {
@@ -293,16 +312,16 @@ export class Simulation {
   }
 
   scan(a) {
+    // Seeing the player and choosing a target are separate decisions. A
+    // witness may briefly prioritize a closer teammate without losing sight.
+    a.recognizesPlayer = a.team === 1 && canSpot(a, this.player);
     let target = null, best = Infinity;
     for (const b of this.actors) {
-      if (!b.alive || b.team === 2 || b.team === a.team || b.hidden || b.protection) continue;
+      if (b.team === 2 || b.team === a.team) continue;
       const d = distance(a, b);
-      const range = b.exposed ? 40 : b.prone ? 16 : inRice(b.x, b.z) ? 27 : 34;
-      if (d > range) continue;
-      const angle = Math.abs(angleDiff(facing(b.x - a.x, b.z - a.z), a.yaw));
-      if (angle > 1.7 && d > 4 && !(b.exposed && d < 23)) continue;
       const priority = d * (a.target === b ? .65 : 1);
-      if (priority >= best || !visible(a, b)) continue;
+      if (priority >= best) continue;
+      if (b === this.player ? !a.recognizesPlayer : !canSpot(a, b, d)) continue;
       best = priority;
       target = b;
     }
@@ -349,7 +368,9 @@ export class Simulation {
     a.think -= dt;
     a.hiding = Math.max(0, a.hiding - dt);
     a.prone = a.hiding > 0;
-    if (a.think <= 0 || (a.target && (!a.target.alive || a.target.hidden))) {
+    // Don't miss a break in line of sight between regular target scans.
+    if (a.think <= 0 || (a.target && (!a.target.alive || a.target.hidden)) ||
+        (a.recognizesPlayer && !canSpot(a, this.player))) {
       this.scan(a);
       a.think = .12 + this.random() * .14;
     }

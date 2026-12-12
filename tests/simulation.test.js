@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation, MAG, GOAL, RELOAD_TIME } from '../src/simulation.js';
-import { canalX, ground, LIMIT, bales } from '../src/map.js';
+import { canalX, ground, LIMIT, bales, houses } from '../src/map.js';
 
 function at(a, x, z) {
   Object.assign(a, { x, y: ground(x, z), z });
@@ -87,12 +87,146 @@ test('endless hiding earns no points and toggling disguise cannot cancel shot ex
   assert.equal(idle.length, 0);
   assert.equal(s.player.kills, 0);
   assert.deepEqual(s.scores, [0, 0]);
+  // Keep both opponents beyond visual range to isolate the exposure timer.
+  at(s.actors[1], -30, -31);
+  at(s.actors[2], 28, -29);
   s.step(.1, { fire: true, pitch: -1 });
   s.step(.1, { disguise: true });
   assert.ok(s.player.disguised);
   assert.ok(!s.player.hidden);
   s.step(1.3);
   assert.ok(s.player.hidden);
+});
+
+const frame = 1 / 60;
+
+function encounter(mode = 'endless') {
+  const s = new Simulation(mode);
+  const [witness, other] = s.actors.filter(a => a.team === 1);
+  const player = s.player;
+  player.protection = 0;
+  // Leave an unobstructed stretch of road between the player and the witness.
+  // Other actors start outside sight range unless a test places them nearby.
+  for (const a of s.actors) {
+    if (a !== player && a.team !== 2) at(a, 20 + a.id, -31);
+  }
+  at(witness, 2, 14);
+  witness.yaw = Math.PI;
+  return { s, player, witness, other };
+}
+
+test('only the opponent who spotted the player keeps attacking through disguise', () => {
+  const { s, player, witness, other } = encounter();
+  at(other, 1, 13);
+  other.yaw = 0;
+  s.scan(witness);
+  s.scan(other);
+  assert.equal(witness.target, player);
+  assert.equal(other.target, null);
+  s.step(frame, { disguise: true });
+  assert.ok(player.disguised);
+  assert.equal(player.hidden, false);
+  other.yaw = Math.PI;
+  s.scan(witness);
+  s.scan(other);
+  assert.equal(witness.target, player);
+  assert.equal(other.target, null);
+  const shots = s.step(1.4).filter(e => e.type === 'shot');
+  assert.ok(shots.some(e => e.source === witness.id));
+  assert.ok(!shots.some(e => e.source === other.id));
+  assert.equal(player.hidden, false);
+});
+
+test('an opponent who sees the exposed player remembers them after the shot timer expires', () => {
+  const { s, player, witness } = encounter();
+  s.step(frame, { disguise: true });
+  assert.ok(player.hidden);
+  assert.equal(witness.target, null);
+  // Fire into the ground and immediately resume the disguise before the next scan.
+  s.step(frame, { fire: true, pitch: -1 });
+  s.step(frame, { disguise: true });
+  s.scan(witness);
+  assert.equal(witness.target, player);
+  assert.ok(player.disguised);
+  s.step(1.5);
+  assert.equal(player.exposed, 0);
+  s.scan(witness);
+  assert.equal(witness.target, player);
+  assert.equal(player.hidden, false);
+});
+
+test('a single frame behind a farmhouse breaks recognition until disguise is removed', () => {
+  const { s, player, witness } = encounter();
+  const { x, z, d } = houses[0];
+  const near = z - d/2 - 1;
+  at(witness, x, near - 2);
+  at(player, x, near);
+  s.scan(witness);
+  assert.equal(witness.target, player);
+  s.step(frame, { disguise: true });
+  assert.equal(witness.target, player);
+  at(player, x, z + d/2 + 1);
+  s.step(frame);
+  assert.equal(witness.target, null);
+  assert.ok(player.hidden);
+  at(player, x, near);
+  s.scan(witness);
+  assert.equal(witness.target, null);
+  s.step(frame, { disguise: true });
+  s.scan(witness);
+  assert.equal(witness.target, player);
+});
+
+test('each witness loses recognition independently, including when the player goes prone in rice', () => {
+  const { s, player, witness, other } = encounter();
+  at(player, 9, 12);
+  at(witness, 9, 4);
+  at(other, 8, 4);
+  s.scan(witness);
+  s.scan(other);
+  assert.equal(witness.target, player);
+  assert.equal(other.target, player);
+  s.step(frame, { disguise: true });
+  witness.yaw = 0;
+  s.scan(witness);
+  s.step(frame);
+  assert.equal(witness.target, null);
+  assert.equal(other.target, player);
+  assert.equal(player.hidden, false);
+  witness.yaw = Math.PI;
+  s.scan(witness);
+  assert.equal(witness.target, null);
+  s.step(frame, { prone: true });
+  assert.ok(player.prone && player.hidden);
+  assert.equal(other.target, null);
+  s.step(frame, { disguise: true });
+  s.scan(other);
+  assert.ok(player.disguised && player.hidden);
+  assert.equal(other.target, null);
+});
+
+test('recognition survives switching targets but not losing sight while targeting a teammate', () => {
+  const { s, player, witness } = encounter('team');
+  const ally = s.actors.find(a => a.team === player.team && a !== player);
+  // The player is in plain view when a closer teammate draws attention.
+  at(ally, 1, 17);
+  s.scan(witness);
+  assert.equal(witness.target, ally);
+  s.step(frame, { disguise: true });
+  assert.equal(player.hidden, false);
+  at(ally, 21, -31);
+  s.scan(witness);
+  assert.equal(witness.target, player);
+  at(ally, 1, 17);
+  s.scan(witness);
+  assert.equal(witness.target, ally);
+  at(player, 2, 4);
+  s.scan(witness);
+  assert.equal(witness.target, ally);
+  at(player, 2, 24);
+  at(ally, 21, -31);
+  s.scan(witness);
+  assert.equal(witness.target, null);
 });
 
 test('bales block travel, sight and paintballs, and movement stays in bounds', () => {

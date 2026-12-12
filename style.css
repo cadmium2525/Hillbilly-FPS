@@ -141,6 +141,7 @@ select{padding:4px 12px;background:#0f2638;border-radius:6px;border:1px solid #f
 #keys{gap:1.4em;font-size:13px;white-space:nowrap;bottom:calc(var(--floor) + 8px);text-shadow:0 1px 4px #000;background:#03131f99;padding:7px 15px;border-radius:6px}
 kbd{color:var(--ink);background:#fffe;border-radius:3px;display:inline-block;text-align:center;min-width:1.5em;text-shadow:none;font:bold 13px/1.55 Arial;margin-right:3px}
 #state,#notice{top:calc(var(--sky) + 57px);border-radius:5px;padding:5px 13px;white-space:nowrap;font-size:14px;background:var(--panel);color:var(--aqua)}
+#state.spotted{color:var(--gold)}
 #notice{top:64%;color:white;background:#071523bc}
 #respawning{top:42%;padding:12px 28px;background:var(--panel);color:var(--foe);font-size:20px;white-space:nowrap}
 #state:empty,#notice:empty{display:none}
