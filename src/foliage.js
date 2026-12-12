@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ground, fields, trees, canalX, inCanal, inRice, road, roadX, houses, villageHouses } from './map.js';
+import { LIMIT, HILL_START, ground, fields, trees, canalX, inCanal, inRice, road, roadX, houses, villageHouses } from './map.js';
 
 // All foliage is generated locally. A separate seed keeps scenery independent
 // from the random sequence used by the bots.
@@ -265,10 +265,40 @@ function cards(scene, name, geometry, material, list, shadows = false) {
   mesh.castShadow = shadows;
   mesh.receiveShadow = true;
   scene.add(mesh);
+  return mesh;
 }
 
-// Construct tapering rings along a branch or limb. One batch for all trunks,
-// roots and branches in the arena.
+// Static instance buffers, with a progressively smaller draw count for tiny
+// plants in the distance. Compute full bounds before changing mesh.count so
+// frustum culling remains accurate when we walk back towards a patch.
+function patchDetail() {
+  const patches = [];
+  const rand = randomSource(681);
+  function patch(scene, name, geometry, mat, list, near, far, minimum = 0) {
+    if (!list.length) return;
+    // Randomize the draw order so thinning never deletes an entire row.
+    for (let i=list.length-1; i>0; i--) {
+      const j = Math.floor(rand(0,i+1));
+      [list[i],list[j]] = [list[j],list[i]];
+    }
+    const mesh = cards(scene,name,geometry,mat,list);
+    mesh.computeBoundingSphere();
+    const {center, radius} = mesh.boundingSphere;
+    patches.push({mesh,center,radius,near,far,minimum,total:list.length});
+  }
+  function update(camera) {
+    if (!camera) return;
+    for (const {mesh,center,radius,near,far,minimum,total} of patches) {
+      const d = Math.max(0,center.distanceTo(camera.position)-radius);
+      const fade = THREE.MathUtils.smoothstep(d,near,far);
+      mesh.count = Math.round(total*(1-(1-minimum)*fade));
+      mesh.visible = mesh.count > 0;
+    }
+  }
+  return {patch,update};
+}
+
+// Construct tapering rings along a branch or limb.
 function tubes(capEnds = false) {
   const p = [], c = [], uv = [], indices = [];
   function limb(points, radii, tint, sides = 6) {
@@ -313,9 +343,13 @@ function tubes(capEnds = false) {
 function roadsideTrees(scene, low, clock, leaf, bark, branches) {
   const rand = randomSource(625);
   const canopy = randomSource(2007);
-  const { limb, finish } = tubes();
-  const foliage = [], undergrowth = [];
+  // Cull whole groves outside the view without splitting any tree across cells.
+  const groves = new Map();
+  const undergrowth = [];
   for (const { x, z, r } of trees) {
+    const key = Math.round(1.5*x/LIMIT) + 3*Math.round(1.5*z/LIMIT);
+    if (!groves.has(key)) groves.set(key,{...tubes(),foliage:[]});
+    const {limb,foliage} = groves.get(key);
     const trim = arborBounds(x,z);
     const y = ground(x, z);
     const h = 4.6 + r * 7 + rand(-1.2, 1.72);
@@ -339,7 +373,7 @@ function roadsideTrees(scene, low, clock, leaf, bark, branches) {
       end.y = ground(end.x, end.z) - .12;
       const middle = base.clone().addScaledVector(d, r * 1.3);
       middle.y += .08;
-      limb([spine[2], middle, end], [.54*r, .43*r, .02], wood, 5);
+      limb([spine[2], middle, end], [.54*r, .43*r, .02], wood, low ? 4 : 5);
       undergrowth.push([end.x, end.y + .09, end.z, .61, rand(.2, .52), a, hue]);
     }
 
@@ -357,7 +391,7 @@ function roadsideTrees(scene, low, clock, leaf, bark, branches) {
       const elbow = trim(start.clone().lerp(end, .52).add(vec(rand(-.33,.33), rand(-.32,.45), rand(-.33,.33))),.84);
       const radius = r * rand(.25, .43) * (1 - .52 * k);
       const joint = elbow.clone().lerp(end, .51).add(vec(.13*cos(i),-.14*sin(theta*3),.14*sin(i)));
-      limb([start, elbow, joint, end], [radius, radius * .57, radius * .35, .013], wood, low ? 4 : 6);
+      limb([start, elbow, joint, end], [radius, radius * .57, radius * .35, .013], wood, low ? 3 : 6);
       const light = .76 + .33 * k + .14 * (outward.z - outward.x);
       for (let j = -1; j < 2; j++) {
         const tip = end.clone();
@@ -365,7 +399,7 @@ function roadsideTrees(scene, low, clock, leaf, bark, branches) {
           const offshoot = theta + j * rand(.65, 1.44);
           tip.copy(elbow).add(vec(cos(offshoot) * extent * .43, rand(.31, 1.38), sin(offshoot) * extent * .43));
           trim(tip,1.04);
-          limb([elbow, tip], [radius * .46, .017], wood, 4);
+          limb([elbow, tip], [radius * .46, .017], wood, low ? 3 : 4);
         }
         const size = h * rand(.147, .256);
         for (let s = 0; s < (low ? 4 : 6); s++) {
@@ -378,11 +412,15 @@ function roadsideTrees(scene, low, clock, leaf, bark, branches) {
       }
     }
   }
-  const wood = finish(new THREE.MeshLambertMaterial({ map: bark, vertexColors: true }));
-  wood.castShadow = wood.receiveShadow = true;
-  wood.name = 'Zelkova branches';
-  scene.add(wood);
-  cards(scene, 'Zelkova crowns', branches, leafMaterial(leaf, clock, .012, .235), foliage, true);
+  const timber = new THREE.MeshLambertMaterial({ map: bark, vertexColors: true });
+  const leaves = leafMaterial(leaf, clock, .012, .235);
+  for (const {finish,foliage} of groves.values()) {
+    const wood = finish(timber);
+    wood.castShadow = wood.receiveShadow = true;
+    wood.name = 'Zelkova branches';
+    scene.add(wood);
+    cards(scene, 'Zelkova crowns', branches, leaves, foliage, true);
+  }
   cards(scene, 'Shoots', cardGeometry(true), leafMaterial(leaf, clock, .026), undergrowth);
 }
 
@@ -430,10 +468,11 @@ function forestEdge(scene,low,clock,leaf,cedar,bark,branches,treeShadow) {
   }
   // Jittered strata avoid both a planted grid and unrealistically large gaps.
   // Reserve the maximum radial sweep of the entire crown around each trunk.
-  for (let i=-54; i<=54; i+=6) for (let j=-54; j<=54; j+=6) {
+  const extent = HILL_START + 12;
+  for (let i=-extent; i<=extent; i+=6) for (let j=-extent; j<=extent; j+=6) {
     const x = i+rand(-2.66,2.66), z = j+rand(-2.66,2.66);
     const edge = Math.max(Math.abs(x),Math.abs(z));
-    if (edge < 40.7 || road(x,z) || rand() < .09) continue;
+    if (edge < LIMIT+4.7 || road(x,z) || inCanal(x,z) || rand() < .09) continue;
     const pine = sin(x*.19)+sin(z*.23) + rand(-1.26,1.27) > .15;
     const h = pine ? rand(8.5,15.3) : rand(5.1,11.3);
     const radius = Math.min(clearance(x,z)-.28, h*(pine ? rand(.19,.27) : rand(.33,.5)));
@@ -469,9 +508,10 @@ function forestEdge(scene,low,clock,leaf,cedar,bark,branches,treeShadow) {
     if (floor() < .87) thicket(x+floor(-2,2),z+floor(-2,2),floor(.69,1.98));
   }
   for (let k=0; k<(low ? 540 : 810); k++) {
-    const x=floor(-64,64), z=floor(-64,64);
-    const edge=Math.max(Math.abs(x),Math.abs(z));
-    if (edge > 38) thicket(x,z,floor(.56,edge>50 ? 3.05 : 1.81));
+    const edge=floor(LIMIT+2,extent+10);
+    const u=floor(-edge,edge), v=k%2 ? edge : -edge;
+    const x=k%4<2 ? u : v, z=k%4<2 ? v : u;
+    if (!inCanal(x,z)) thicket(x,z,floor(.56,edge>LIMIT+14 ? 3.05 : 1.81));
   }
   const timber = finish(new THREE.MeshLambertMaterial({map:bark,vertexColors:true}));
   timber.name='Forest edge trunks';
@@ -556,9 +596,10 @@ function woodlands(scene, low, clock, leaf, bark, branches, treeShadow) {
   const conifer = cedarMap(rand);
   forestEdge(scene,low,clock,leaf,conifer,bark,branches,treeShadow);
   const tall = [], broad = [];
-  for (let i = 0; i < (low ? 2600 : 3900); i++) {
-    const x = rand(-130,130), z = rand(-130,130);
-    if (Math.max(Math.abs(x), Math.abs(z)) < 55 || x*x+z*z > 144*144) continue;
+  const extent = HILL_START + 88;
+  for (let i = 0; i < (low ? 3600 : 5400); i++) {
+    const x = rand(-extent,extent), z = rand(-extent,extent);
+    if (Math.max(Math.abs(x), Math.abs(z)) < HILL_START+13 || x*x+z*z > (extent+14)**2) continue;
     const cedar = sin(x*.18) + sin(z*.24) + rand(-1.13,1.13) > 0;
     const h = cedar ? rand(9,19) : rand(8,14.5);
     const w = h * (cedar ? rand(.31,.56) : rand(.73,1.16));
@@ -574,7 +615,7 @@ function woodlands(scene, low, clock, leaf, bark, branches, treeShadow) {
   }
 }
 
-function paddies(scene, low, clock) {
+function paddies(scene, low, clock, patch) {
   const rand = randomSource(8463);
   const mat = leafMaterial(fieldMap(rand, true), clock, .077, .225);
   const geometry = cardGeometry(true);
@@ -596,7 +637,8 @@ function paddies(scene, low, clock) {
         plants.push([x, -.07, z, width * rand(.91,1.16), h, rand(0, TAU), shade]);
       }
     }
-    cards(scene, 'Rice rows', geometry, mat, plants);
+    // Keep a continuous silhouette on the far side of the valley.
+    patch(scene, 'Rice rows', geometry, mat, plants, low?17:28, low?53:74, .46);
   }
 }
 
@@ -628,7 +670,7 @@ function bladeGeometry(low) {
   return geom;
 }
 
-function meadow(scene, low, clock) {
+function meadow(scene, low, clock, patch) {
   const rand = randomSource(392);
   const grass = [], flowers = [], blades = [];
   function tuft(x, z, h, wet = false) {
@@ -642,26 +684,35 @@ function meadow(scene, low, clock) {
       x, ground(x,z) - .049, z, h * rand(.46, .83) + .066, h, rand(0, TAU), grassColor
     ]);
   }
-  for (let i = 0; i < (low ? 9200 : 18100); i++) {
-    const x = rand(-42, 42), z = rand(-42, 42);
+  const samples = Math.round(4 * HILL_START**2 * (low ? 1.12 : 2.24));
+  for (let i = 0; i < samples; i++) {
+    const x = rand(-HILL_START, HILL_START), z = rand(-HILL_START, HILL_START);
     if (!road(x,z)) tuft(x, z, rand(.12, .32) + .05 * sin(x*.72 + z*1.11));
   }
   // Concentrate weeds on the canal slopes and both shoulders of the farm road.
-  for (let z = -41; z < 41; z += low ? .118 : .063) {
+  for (let z = 1-HILL_START; z < HILL_START-1; z += low ? .118 : .063) {
     for (const sign of [-1, 1]) {
       const u = rand(1.16, 2.33);
       tuft(canalX(z) + sign * u, z, rand(.2, .45) + .16 * (2.1-u), true);
-      if (Math.abs(z) > 1 && Math.abs(z + 17) > 1) {
-        tuft(roadX(z) + sign * rand(1.17, 1.78), z, rand(.08, .29));
-      }
+      const verge = roadX(z) + sign * rand(1.35,1.86);
+      if (!road(verge,z)) tuft(verge,z,rand(.08,.29));
     }
   }
   const g = cardGeometry(true);
-  cards(scene, 'Grasses and sedges', g, leafMaterial(fieldMap(rand, false), clock, .079, .21), grass);
+  const grassMat = leafMaterial(fieldMap(rand, false), clock, .079, .21);
+  // Each cell can be culled independently. Keep the canal and both verges
+  // together in the same column of cells.
+  function patches(name,geometry,mat,list,columns) {
+    const grid = Array.from({length:columns*5},()=>[]);
+    const cell = (value,n)=>Math.floor((value/HILL_START+1)*n*.5);
+    for (const plant of list) grid[cell(plant[0],columns)+cell(plant[2],5)*columns].push(plant);
+    for (const group of grid) patch(scene,name,geometry,mat,group,low?5:9,low?28:42);
+  }
+  patches('Grasses and sedges', g, grassMat, grass, 5);
   cards(scene, 'Wildflowers', g, leafMaterial(fieldMap(rand, false, true), clock, .091, .23), flowers);
   const material = leafMaterial(null, clock, .086, 0);
   material.vertexColors = true;
-  cards(scene, 'Bank grass', bladeGeometry(low), material, blades);
+  patches('Bank grass', bladeGeometry(low), material, blades, 1);
 }
 
 function egretWing(material) {
@@ -762,7 +813,7 @@ function dragonflies(scene) {
     }
   }
   veined.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  const count = 12;
+  const count = Math.round(2*(LIMIT-5)/5.6)+1;
   const swarm = new THREE.InstancedMesh(body.geometry, body.material, count);
   const wings = new THREE.InstancedMesh(veined, new THREE.MeshBasicMaterial({
     color:0xfbf0d1, side:THREE.DoubleSide, transparent:true, opacity:.58, depthWrite:false
@@ -773,7 +824,7 @@ function dragonflies(scene) {
   const pose = new THREE.Object3D();
   return time => {
     for (let i = 0; i < count; i++) {
-      const z = -31 + 5.6 * i, t = time * (.8 + .17*sin(i)) + i * 1.8;
+      const z = (LIMIT-5)*(2*i/(count-1)-1), t = time * (.8 + .17*sin(i)) + i * 1.8;
       const a = t + .82*sin(t);
       pose.position.set(canalX(z) + 1.55 * sin(a), .59 + .31*cos(1.54*t), z + 1.92 * cos(a));
       pose.rotation.set(.13*sin(t), a - 1.571, .26 * sin(2*t), 'YXZ');
@@ -794,11 +845,13 @@ export function addNature(scene, low = false, treeShadow) {
   const branches = branchGeometry(low);
   roadsideTrees(scene, low, clock, leaf, bark, branches);
   woodlands(scene, low, clock, leaf, bark, branches, treeShadow);
-  paddies(scene, low, clock);
-  meadow(scene, low, clock);
+  const detail = patchDetail();
+  paddies(scene, low, clock, detail.patch);
+  meadow(scene, low, clock, detail.patch);
   const wildlife = [egret(scene, 14.5, -1), egret(scene, -23.2, 1), dragonflies(scene)];
   return (time, camera) => {
     clock.value = time;
+    detail.update(camera);
     for (const animate of wildlife) animate(time,camera);
   };
 }

@@ -345,7 +345,7 @@ function streetSide({x,z}) {
 function house(g, spec, i, low, far = false, upper = false) {
   const { x, y, z, w, d, h } = spec;
   const { frame, box, pipe, quad } = g;
-  const shed = !far && i === 2;
+  const shed = !far && (i === 2 || i === 5);
   const eave = h - 1.59, top = h - .12, body = eave + .18;
   const hip = far && (i===0 || i===4) ? 2.4 : 0;
   const street = streetSide(spec);
@@ -381,7 +381,7 @@ function house(g, spec, i, low, far = false, upper = false) {
       } else {
         const door = far ? front && !upper && j===1 : side === 0 && j === 1 || i === 1 && side === 3 && j === 1;
         joinery(g, center, face, module * .78, door, !detailed);
-        if (!far && i === 1 && side === 0 && j > 1) blind(g,center,face,module*.82,low);
+        if (!far && (i === 1 || i === 3 || i === 4) && side === 0 && j > 1) blind(g,center,face,module*.82,low);
         if (far && front && !door && (j+i)%3===0) blind(g,center,face,module*.81,true);
       }
     }
@@ -699,7 +699,7 @@ function utilities({ frame, box, pipe }, low) {
     const x=poles[0].x-(z<0?1.95:0);
     return { ...poles[0], x, z, y: ground(x,z)-.1 };
   };
-  const chain = [end(-53), ...poles, end(49)];
+  const chain = [end(-LIMIT-13), ...poles, end(LIMIT+13)];
   for (const { x, y, z, h } of chain) {
     frame(x,y,z);
     pipe([0,-.36,0],[0,h,0],.177,0x9b9788,low ? 8 : 12,.12);
@@ -750,16 +750,17 @@ function utilities({ frame, box, pipe }, low) {
 
 function boundary({ frame, box, pipe, quad }) {
   const extent = LIMIT + .36;
+  const spans = 2*Math.ceil(LIMIT/6);
   frame(0,0,0);
   for (const sx of [-1,1]) {
     for (const alongX of [false,true]) {
       let prev;
-      for (let i = 0; i <= 12; i++) {
-        const offset = extent * (i/6-1);
+      for (let i = 0; i <= spans; i++) {
+        const offset = extent * (2*i/spans-1);
         const x = alongX ? offset : sx*extent, z = alongX ? sx*extent : offset;
         const y = ground(x,z);
         const p = [x,y+1.11,z];
-        if (alongX || (i > 0 && i < 12)) {
+        if (alongX || (i > 0 && i < spans)) {
           box(x,y+.52,z,.09,1.33,.09,0xa7947a,'cedar');
           box(x,y+1.135,z,.091,.081,.091,0xe5d7ac);
         }

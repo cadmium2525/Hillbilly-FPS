@@ -257,6 +257,67 @@ test('patrol completes a tight turn instead of stopping just short of the waypoi
   assert.ok(bot.z > -12, 'bot should continue around the tree');
 });
 
+test('players can cross the old boundary and reach the new edge on all four sides', () => {
+  assert.equal(LIMIT,60);
+  for (const [x,z,input,axis,sign] of [
+    [32,8,{right:1},'x',1],[-30,8,{right:-1},'x',-1],
+    [7,30,{forward:-1},'z',1],[1,-30,{forward:1},'z',-1]
+  ]) {
+    const s = new Simulation('practice');
+    at(s.player,x,z);
+    s.step(9,input);
+    const end = sign*s.player[axis];
+    assert.ok(end > LIMIT-.5 && end < LIMIT, axis+' stopped at '+s.player[axis]);
+    assert.equal(s.player.y,ground(s.player.x,s.player.z));
+  }
+});
+
+test('the extended waterway and outer paddies conceal a prone player', () => {
+  for (const z of [-52,52]) {
+    for (const x of [canalX(z),-25,47]) {
+      const s = new Simulation('practice');
+      at(s.player,x,z);
+      s.step(frame,{prone:true});
+      assert.ok(s.player.hidden);
+      assert.ok(s.player.y<0);
+    }
+  }
+});
+
+test('practice targets cover each outer sector and teams contest a flank as well as the center', () => {
+  const practice = new Simulation('practice');
+  const targets = practice.actors.filter(a => a.team === 1);
+  for (const axis of ['x', 'z']) {
+    for (const sign of [-1, 1]) assert.ok(targets.some(a => sign * a[axis] > 36));
+  }
+  const team = new Simulation('team');
+  for (const side of [0, 1]) {
+    const bots = team.actors.filter(a => a.team === side && a !== team.player);
+    assert.ok(bots.some(a => Math.abs(a.x) > 36));
+    assert.ok(bots.some(a => Math.abs(a.x) < 10));
+    const spawns = Array.from({length: 60}, () => team.spawnPoint(side));
+    assert.ok(spawns.some(p => Math.abs(p.x) > 36));
+    assert.ok(spawns.some(p => Math.abs(p.z) > 36));
+    assert.ok(spawns.every(p => Math.max(Math.abs(p.x), Math.abs(p.z)) < LIMIT));
+  }
+});
+
+test('endless opponents visit all four outer sectors while a disguised player remains unseen', () => {
+  const s = new Simulation('endless', 13);
+  const reached = new Set();
+  for (let i = 0; i < 90; i++) {
+    const events = s.step(1, { disguise: i === 0 });
+    assert.ok(!events.some(e => e.type === 'shot'));
+    for (const bot of s.actors.filter(a => a.team === 1)) {
+      assert.equal(bot.target, null);
+      for (const axis of ['x', 'z']) {
+        if (Math.abs(bot[axis]) > 36) reached.add(axis + Math.sign(bot[axis]));
+      }
+    }
+  }
+  assert.equal(reached.size, 4);
+});
+
 test('team play is repeatable and first to goal ends the match', () => {
   const s = new Simulation('team', 12), copy = new Simulation('team', 12);
   for (const team of [0, 1]) assert.equal(s.actors.filter(a => a.team === team).length, 4);

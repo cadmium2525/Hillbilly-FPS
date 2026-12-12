@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ground, canalX, roadX, fields, houses, villageHouses, trees } from './map.js';
+import { ground, canalX, roadX, roadEdge, fields, houses, villageHouses, trees, LIMIT, HILL_START } from './map.js';
 
 // Project a mirrored hemisphere photograph above the landscape and into the water.
 const sampleSky = `
@@ -38,13 +38,14 @@ function dome(scene,cloud) {
 
 // A baked ground-light mask for mobile, where live shadow maps are off.
 // The forest edge contributes to this same texture as it places each trunk.
+const lightSpan=2*(LIMIT+20);
 function groundLight(low){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=512;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#fff';
   ctx.fillRect(0,0,512,512);
-  ctx.setTransform(4,0,0,4,256,256);
+  ctx.setTransform(512/lightSpan,0,0,512/lightSpan,256,256);
   const texture=new T.CanvasTexture(canvas);
   texture.flipY=false;
   const brush=ctx.createRadialGradient(0,0,0,0,0,1);
@@ -76,18 +77,23 @@ function groundLight(low){
   return {texture,tree};
 }
 
+// Spend vertices on the lips of the paddies and the curved canal. Flat field
+// interiors can be sampled more sparsely even as the playable area grows.
+function terrainAxis(low,coord,size) {
+  const samples=new Set();
+  for(let i=0;i<=HILL_START;i+=low?1:.75) {samples.add(i);samples.add(-i);}
+  for(let i=HILL_START+3;i<=162;i+=3) {samples.add(i);samples.add(-i);}
+  for(const f of fields)for(const sign of [-1,1]) {
+    const bank=f[coord]+sign*f[size]*.5;
+    samples.add(bank);
+    samples.add(bank+sign*.6);
+  }
+  if(coord==='x')for(let i=-24;i<=8;i++)samples.add(i*.25);
+  return [...samples].sort((a,b)=>a-b);
+}
+
 function soil(scene,atlas,low,light) {
-  // Uneven grid spacing keeps the banks smooth without tessellating distant hills.
-  const axis = [];
-  for(let i=-54;i<-17;i++) axis.push(i*3);
-  for(let i=-17;i<-14;i++) axis.push(i*3,i*3+1,i*3+2);
-  const n=low ? 156 : 220;
-  for(let j=0;j<n;j++) axis.push(-42+j*84/n);
-  for(let i=42;i<51;i++) axis.push(i);
-  for(let i=17;i<=54;i++) axis.push(i*3);
-  const axisX = axis.slice();
-  for(let x=-6.13;x<5;x+=low ? .22 : .16) axisX.push(x);
-  axisX.sort((a,b)=>a-b);
+  const axis=terrainAxis(low,'z','d'), axisX=terrainAxis(low,'x','w');
   const pos=[],mask=[],idx=[],w=axisX.length;
   const buildings=[...houses,...villageHouses.map(a=>({...a,w:a.width+.68,d:a.depth+.68}))];
   for(const z of axis) for(const x of axisX) {
@@ -95,11 +101,10 @@ function soil(scene,atlas,low,light) {
     const y = ground(x,z);
     const bank=Math.abs(x-canalX(z));
     const lane=Math.abs(x-roadX(z));
-    const width=1.2+.1*Math.sin(z*.71)+.07*Math.sin(z*2.97);
-    const path=Math.min(lane-width,Math.abs(z)-.94,Math.abs(z+17)-.81);
+    const path=roadEdge(x,z);
     const edge = Math.max(Math.abs(x),Math.abs(z));
     let occlusion=1, yard=0;
-    if(edge<54)for(const a of buildings) {
+    if(edge<HILL_START+12)for(const a of buildings) {
       const dx=x-a.x,dz=z-a.z;
       const d=Math.max(Math.abs(dx)-a.w*.5,Math.abs(dz)-a.d*.5);
       occlusion*=.35+.65*T.MathUtils.smoothstep(d,-.45,1.7);
@@ -110,12 +115,12 @@ function soil(scene,atlas,low,light) {
       yard=Math.max(yard,.79-.53*d);
     }
     // Farm tracks disappear into grass before the wooded slopes begin.
-    const worn = 1-T.MathUtils.smoothstep(edge+Math.sin(x*.8+z*.74),44,55);
+    const worn = 1-T.MathUtils.smoothstep(edge+Math.sin(x*.8+z*.74),HILL_START+2,HILL_START+13);
     let dirt = Math.max(Math.min(1,.5-path*1.65)*worn,Math.min(1,1.3-(bank-1)*1.9)*worn,yard);
     if(y<0) {dirt=1;occlusion*=bank<2.25 ? .52:.4;}
     const rut = 1 - Math.max(0,1-Math.abs(lane-.72)*4.3)*.14;
     pos.push(x,y,z);
-    mask.push(T.MathUtils.clamp(dirt,0,1),occlusion*rut,T.MathUtils.smoothstep(edge,38,72));
+    mask.push(T.MathUtils.clamp(dirt,0,1),occlusion*rut,T.MathUtils.smoothstep(edge,LIMIT+2,LIMIT+36));
     if(i>=w && i%w) idx.push(i-w-1,i-1,i,i-w-1,i,i-w);
   }
   const geo=new T.BufferGeometry();
@@ -140,8 +145,9 @@ function soil(scene,atlas,low,light) {
       vec3 color=mix(grass*vec3(.84,.84,.93),clay*vec3(.98,.93,.87),path);
       color*=.95+.08*sin(plot.x*1.91+plot.y*.7)+.045*sin(plot.x*.91-plot.y*.46);
       vec3 hillside=vec3(.034,.12,.064)*(.7+.3*sin(plot.x*.41+sin(plot.y*.33)));
-      vec2 shadowUV=plot/128.+.5;
+      vec2 shadowUV=plot/${lightSpan.toFixed(1)}+.5;
       float sun=texture2D(floorLight,shadowUV+.002*(grass.rg-.3)).r;
+      sun=mix(sun,1.,smoothstep(.46,.5,max(abs(shadowUV.x-.5),abs(shadowUV.y-.5))));
       diffuseColor.rgb=mix(color*vColor.g,hillside,vColor.b)*mix(vec3(.09,.16,.27),vec3(1.),sun);
     `);
   };
@@ -158,7 +164,7 @@ function water(scene,cloud) {
     return n;
   }
   function stitch(i){ triangles.push(i-2,i,i-1,i-1,i,i+1); }
-  for(let z=-42;z<=42;z+=.35) {
+  for(let z=-HILL_START;z<=HILL_START;z+=.35) {
     const n = strip(canalX(z),z,2.78,-.56);
     if(n) stitch(n);
   }

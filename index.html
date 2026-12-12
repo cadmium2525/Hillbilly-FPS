@@ -114,16 +114,23 @@
         <h3>PC</h3><p>WASD で移動、マウスで視点操作、左クリック長押しで連射。C で伏せる、F で擬態、R で補充。Esc または P で一時停止。</p>
         <h3>スマホ</h3><p>左スティックで移動。右側をスワイプして狙い、照準ボタンを長押しで連射。発射しながら指を動かしても狙えます。</p>
       </div>
+      <h3>村の地図</h3><p>一時停止すると、地図の青緑の矢印で現在地と向きが分かります。中央の用水路は南北に延び、西には林の高台、東には田んぼと農作業小屋があります。</p>
       <h3>農家に擬態するコツ</h3><p>見つかる前に擬態すると、農家のふりをして敵をやり過ごせます。すでにあなたを見ている敵は、擬態しても攻撃を続けます。</p>
       <p>家の陰に隠れるか、稲の中や用水路に伏せて、敵が見失ってから擬態しましょう。発射すると擬態が解け、しばらく隠れられません。</p>
       <h3>対戦ルール</h3><p>チーム戦は4対4で10人先取。アウトから3秒で復帰。エンドレス戦は1人で挑み、1回のアウトで終了。1人倒すと被ペイントが20%減り、3人ごとに敵が増えます。練習では敵が撃ち返しません。</p>
       <button class="primary" data-back>閉じる</button>
     </section>
     <section id="paused" hidden>
-      <h2>一時停止</h2><p id="matchInfo"></p>
-      <button class="primary" id="resume"><i data-icon="play"></i>再開</button>
-      <div class="pair"><button data-open="settings"><i data-icon="settings"></i>設定</button><button data-open="guide"><i data-icon="help"></i>遊び方</button></div>
-      <button class="secondary" data-home>タイトルに戻る</button>
+      <figure>
+        <canvas id="fieldMap" width="792" height="792" role="img" aria-label="夏ノ原村の地図。上が北、青緑の矢印が現在地と向きです"></canvas>
+        <figcaption><strong>夏ノ原村</strong> 120m × 120m <span>↑ 北</span></figcaption>
+      </figure>
+      <div class="pauseActions">
+        <h2>一時停止</h2><p id="matchInfo"></p>
+        <button class="primary" id="resume"><i data-icon="play"></i>再開</button>
+        <div class="pair"><button data-open="settings"><i data-icon="settings"></i>設定</button><button data-open="guide"><i data-icon="help"></i>遊び方</button></div>
+        <button class="secondary" data-home>タイトルに戻る</button>
+      </div>
     </section>
     <section id="result" hidden>
       <h2 id="resultTitle"></h2>

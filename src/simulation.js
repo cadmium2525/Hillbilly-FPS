@@ -5,6 +5,8 @@ export const GOAL = 10;
 export const RELOAD_TIME = 1.45;
 const RADIUS = .32, ROUND_SPEED = 53, GRAVITY = 3.4;
 const TAU = Math.PI * 2;
+// Mirrored by alternate opponents, in fractions of the outer patrol radius.
+const SWEEP = [[1, 1], [1, -1], [0, -1], [-1, 1], [-1, -1], [0, -1]];
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const eye = a => a.y + (a.prone ? .35 : 1.56);
@@ -102,8 +104,14 @@ function openPoint(x, z) {
 }
 
 function clearPath(a, b) {
-  return !boxes.some(o => entry(a.x, 0, a.z, b.x - a.x, 0, b.z - a.z,
-    o.left - RADIUS, o.right + RADIUS, -1, 1, o.near - RADIUS, o.far + RADIUS) <= 1);
+  const left = Math.min(a.x, b.x) - RADIUS, right = Math.max(a.x, b.x) + RADIUS;
+  const near = Math.min(a.z, b.z) - RADIUS, far = Math.max(a.z, b.z) + RADIUS;
+  for (const o of boxes) {
+    if (right < o.left || left > o.right || far < o.near || near > o.far) continue;
+    if (entry(a.x, 0, a.z, b.x - a.x, 0, b.z - a.z,
+      o.left - RADIUS, o.right + RADIUS, -1, 1, o.near - RADIUS, o.far + RADIUS) <= 1) return false;
+  }
+  return true;
 }
 
 // The static visibility graph is shared by all matches. Only route around a
@@ -114,19 +122,22 @@ function buildRoutes() {
   for (const o of boxes) {
     for (const x of [o.left - .66, o.right + .66]) {
       for (const z of [o.near - .66, o.far + .66]) {
-        if (free(x, z, .45)) corners.push({ x, z, edges: [] });
+        if (free(x, z, .45)) corners.push({ x, z });
       }
     }
   }
-  for (let i = 0; i < corners.length; i++) {
-    for (let j = i + 1; j < corners.length; j++) {
-      const a = corners[i], b = corners[j];
-      if (!clearPath(a, b)) continue;
-      const cost = distance(a, b);
-      a.edges.push([j, cost]);
-      b.edges.push([i, cost]);
-    }
+}
+
+// Populate only the corners actually expanded by a search. Computing every
+// pair before the first frame gets expensive as the village grows.
+function neighbors(a) {
+  if (a.edges) return a.edges;
+  a.edges = [];
+  for (let j = 0; j < corners.length; j++) {
+    const b = corners[j];
+    if (a !== b && clearPath(a, b)) a.edges.push([j, distance(a, b)]);
   }
+  return a.edges;
 }
 
 function waypoint(start, goal) {
@@ -146,7 +157,7 @@ function waypoint(start, goal) {
     if (next < 0) return goal;
     if (clearPath(corners[next], goal)) return first[next];
     done[next] = 1;
-    for (const [j, cost] of corners[next].edges) {
+    for (const [j, cost] of neighbors(corners[next])) {
       if (costs[next] + cost >= costs[j]) continue;
       costs[j] = costs[next] + cost;
       first[j] = first[next];
@@ -176,7 +187,7 @@ function reset(a, pos) {
     firing: 0, cooldown: 0, reload: 0, ammo: MAG, prone: false, disguised: false,
     hidden: false, exposed: 0, respawn: 0, protection: 0, target: null, lastSeen: null,
     recognizesPlayer: false,
-    think: 0, react: 0, burst: 0, goal: null, next: null, route: 0, hiding: 0
+    think: 0, react: 0, burst: 0, goal: null, next: null, route: 0, patrol: 0, hiding: 0
   });
 }
 
@@ -201,16 +212,18 @@ export class Simulation {
     this.events = [];
     this.player = this.add(0, 2, 24);
     if (mode === 'team') {
-      for (const [x, z] of [[-3, 18], [6, 17], [13, 22]]) this.add(0, x, z);
-      for (const [x, z] of [[-12, -20], [-4, -17], [5, -19], [13, -21]]) this.add(1, x, z);
+      // One pair contests an outer lane while the opening clash stays close.
+      const flank = (seed % 2 ? -1 : 1) * LIMIT * .64;
+      for (const [x, z] of [[-3, 18], [6, 17], [flank, 18]]) this.add(0, x, z);
+      for (const [x, z] of [[-12, -20], [-4, -17], [5, -19], [flank, -18]]) this.add(1, x, z);
     } else if (mode === 'practice') {
-      for (const [x, z] of [[2, 13], [-6, 5], [10, 3]]) this.add(1, x, z);
+      for (const [x, z] of [[2, 13], [-6, 5], [10, 3], [-46, 19], [46, -9], [9, -46], [12, 46]]) this.add(1, x, z);
     } else if (mode === 'endless') {
       this.player.protection = 2.5;
       this.add(1, 1, -2);
       this.add(1, 14, -13);
     } else throw new Error('Unknown game mode');
-    for (const [x, z] of [[-10, 13], [17, 2], [-15, -16], [10, -25]]) this.add(2, x, z);
+    for (const [x, z] of [[-10, 13], [17, 2], [-15, -16], [10, -25], [-28, 45], [44, -32]]) this.add(2, x, z);
   }
 
   random() {
@@ -352,12 +365,20 @@ export class Simulation {
       a.goal = null;
     } else {
       if (!a.goal || distance(a, a.goal) < 1.3 || this.time > a.goal.expires) {
-        const lane = a.home.x + (this.random() - .5) * 11;
-        const end = this.mode === 'endless';
-        const opposite = (a.team === 1 ? 1 : -1) * (end ? 22 : 13);
-        const z = Math.abs(a.z - opposite) < 8 ? -opposite : opposite;
-        a.goal = openPoint(end && this.time > 14 ? this.random() * 54 - 27 : lane, z);
-        a.goal.expires = this.time + 20;
+        if (this.mode === 'endless' && a.patrol > 0) {
+          // Sweep the outer fields and the ring road, then cross the village.
+          // Patrols are independent of the player's current or hidden position.
+          const [x, z] = SWEEP[(a.patrol - 1) % SWEEP.length];
+          const span = LIMIT * .75, side = a.id % 2 ? -1 : 1;
+          a.goal = openPoint(side * (x * span + this.random() * 8 - 4), -side * z * span);
+        } else {
+          const lane = (this.time < 10 ? a.home.x : a.x * .4) + (this.random() - .5) * 11;
+          const opposite = (a.team === 1 ? 1 : -1) * (this.mode === 'endless' ? 22 : 13);
+          const z = Math.abs(a.z - opposite) < 8 ? -opposite : opposite;
+          a.goal = openPoint(lane, z);
+        }
+        a.patrol++;
+        a.goal.expires = this.time + Math.max(20, distance(a, a.goal) / 2);
       }
       a.next = waypoint(a, a.lastSeen || a.goal);
       a.route = 2.4;
@@ -539,7 +560,11 @@ export class Simulation {
   spawnPoint(team) {
     let best, maxGap = -1;
     for (let i = 0; i < 12; i++) {
-      const pos = openPoint(this.random() * 49 - 24.5, (team === 1 ? -1 : 1) * (17 + this.random() * 11));
+      // Use the width of the village, keeping most spawns near the action.
+      const span = LIMIT * .8;
+      const x = (this.random() * 2 - 1) * span;
+      const z = (team === 1 ? -1 : 1) * (17 + this.random() ** 2 * (span - 17));
+      const pos = openPoint(x, z);
       if (inCanal(pos.x, pos.z)) continue;
       let gap = Infinity;
       for (const b of this.actors) {

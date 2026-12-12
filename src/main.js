@@ -4,6 +4,7 @@ import { Soundscape } from './audio.js';
 import { Hud, modes, elapsed } from './hud.js';
 import { drawIcons, icon } from './icons.js';
 import { setupApp } from './install.js';
+import { drawFieldMap } from './field-map.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world'), modal=$('modal');
@@ -63,6 +64,7 @@ $('fullscreen').onclick=async()=>{
 
 function showPage(id){
   page=id;
+  modal.classList.toggle('withMap',page==='paused');
   for(const section of modal.querySelectorAll('section'))section.hidden=section.id!==page;
   $('back').hidden=page==='result'||page==='error';
   if(!modal.open)modal.showModal();
@@ -102,6 +104,7 @@ function home(){
 function pause(){
   if(state!=='playing')return;
   state='paused';stop();
+  drawFieldMap($('fieldMap'),match.player);
   $('matchInfo').textContent=modes[match.mode]+'　'+elapsed(match.time)+'　撃破 '+match.player.kills+'人';
   showPage('paused');
 }

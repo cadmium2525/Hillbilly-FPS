@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ground, obstacles } from './map.js';
+import { ground, obstacles, LIMIT } from './map.js';
 import { addLandscape } from './landscape.js';
 import { addFarm } from './farm.js';
 import { addNature } from './foliage.js';
@@ -8,10 +8,12 @@ import { createAvatar, createViewmodel, prepareCharacters } from './characters.j
 const ink=[0x06fce3,0xff620e];
 function lights(scene,shadow) {
   const sun = new T.DirectionalLight(0xffefcb,2.28);
-  sun.position.set(-35,53,26);
+  sun.position.set(-35,53,26).multiplyScalar(1.5);
   if(shadow) {
     sun.castShadow=true;
-    Object.assign(sun.shadow.camera,{left:-49,right:49,top:49,bottom:-49,near:1,far:145});
+    const span=Math.ceil(Math.SQRT2*LIMIT)+5;
+    Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:1,far:210});
+    sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.mapSize.set(2048,2048);
     sun.shadow.normalBias=.032;
     sun.shadow.bias=-.0004;

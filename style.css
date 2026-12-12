@@ -109,6 +109,24 @@ select{padding:4px 12px;background:#0f2638;border-radius:6px;border:1px solid #f
 #shareStatus{margin-top:6px;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere;white-space:pre-line}
 #result .pair button{font-size:clamp(13px,3.5vw,16px);letter-spacing:0;gap:.25em}
 #shareStatus:empty{display:none}
+/* The map stays off the live playfield, even on large screens. */
+dialog.withMap{width:min(94vw,718px)}
+#paused{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(14px,3vw,32px)}
+#paused figure{margin:0 auto;width:min(100%,calc(90dvh - 102px))}
+#fieldMap{display:block;width:100%;height:auto;border-radius:6px}
+#paused figcaption{display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-top:6px;color:#cad6e1}
+#paused figcaption strong,#paused figcaption span{font-size:13px;color:white}
+#matchInfo{font-size:13px}
+@media(max-width:540px),(orientation:portrait){
+ dialog.withMap{width:min(92vw,440px)}
+ #paused{display:flex;flex-direction:column;gap:0}
+ #paused .pauseActions{display:contents}
+ #paused h2,#paused #matchInfo{order:-1;align-self:stretch;margin-bottom:5px}
+ #paused figure{width:min(100%,max(135px,calc(90dvh - 339px)));margin-top:7px}
+ #paused figcaption{font-size:11px}
+ #paused button{margin-top:9px;min-height:42px}
+ #paused .pair{width:100%}
+}
 /* Playfield */
 #world,#hud,#hud button{touch-action:none;-webkit-touch-callout:none}
 #world{outline:none}
