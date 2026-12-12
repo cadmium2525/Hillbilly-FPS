@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIMIT, ground, houses, poles, bales } from './map.js';
+import { LIMIT, ground, houses, villageHouses, poles, bales } from './map.js';
 
 // Shared, locally generated materials for the farm buildings. Texture sizes
 // describe the tile in metres, so plank width stays consistent on every wall.
@@ -94,18 +94,85 @@ function surfaces(low, random) {
       line(x, y, x + random(), y + 24 + random() * 54, '#523c2410', random() * 12);
     }
   }, 21);
+  make('stone', 2.84, 2.3, '#55574b', (ctx, line) => {
+    // Staggered rough-cut stone retaining walls, with light along the exposed lip.
+    const shades = ['#88867a','#99998b','#8e9185','#adaba0','#a19c8a','#777b75'];
+    for (let j=0;j<8;j++) {
+      for (let k=0;k<5;k++) {
+        const x = k*102.4+(j%2)*51.2, y = j*64;
+        const color = shades[Math.floor(random()*shades.length)];
+        for (const left of x>409 ? [x,x-512] : [x]) {
+          const top=y+3, bottom=y+62;
+          ctx.beginPath();
+          ctx.moveTo(left+2,top+6);ctx.lineTo(left+8,top);ctx.lineTo(left+95,top);
+          ctx.lineTo(left+100,top+7);ctx.lineTo(left+100,bottom-8);
+          ctx.lineTo(left+91,bottom);ctx.lineTo(left+10,bottom);ctx.lineTo(left+2,bottom-8);
+          ctx.closePath();ctx.fillStyle=color;ctx.fill();
+          line(left+9,top+2,left+95,top+2,'#f6eed64d',3);
+          line(left+11,bottom-2,left+92,bottom-2,'#34352e65',3);
+        }
+      }
+    }
+    for (let j=0;j<1800;j++) {
+      const x=random()*512, y=random()*512;
+      line(x,y,x+random()*10,y+random()*4,'#403c2a20',1+random()*5);
+    }
+  }, 32);
+  make('hydrangea',1,1,'#0000',(ctx,line) => {
+    // Cut-out sprays preserve small petals without hundreds of tiny meshes.
+    for(let i=0;i<45;i++) {
+      const x=256+Math.sin(i*2.4)*(72+random()*102),y=207+random()*230;
+      line(256,506,x,y,'#3f682d',7);
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(Math.atan2(y-478,x-256)+(random()-.5)*1.23);
+      const leaf=ctx.createLinearGradient(0,-37,0,36);
+      leaf.addColorStop(0,'#839548');leaf.addColorStop(.45,'#436d34');leaf.addColorStop(1,'#1c4728');
+      ctx.fillStyle=leaf;
+      ctx.beginPath();ctx.moveTo(-41,0);
+      ctx.bezierCurveTo(-9,-43,52,-43,85,0);ctx.bezierCurveTo(54,27,-8,45,-41,0);
+      ctx.fill();
+      line(-39,0,81,0,'#9eae4b',2.1);
+      for(let j=0;j<5;j++) {
+        const px=j*17-27;line(px,0,px+25,23,'#8ca04d9e',1.8);line(px,0,px+25,-23,'#a0ac4994',1.8);
+      }
+      ctx.restore();
+    }
+    for(const [cx,cy,r] of [[135,207,94],[348,189,106],[232,114,95],[231,241,88]]) {
+      line(256,414,cx,cy,'#3e712e',5);
+      for(let i=0;i<160;i++) {
+        const phi=i*2.39996, radius=Math.sqrt(1-i/161)*r*.86;
+        const x=cx+Math.cos(phi)*radius,y=cy+Math.sin(phi)*radius;
+        const hue=216+random()*32, lightness=32+random()*21+(1-radius/r)*23;
+        ctx.fillStyle='hsl('+hue+',55%,'+lightness+'%)';
+        ctx.save();ctx.translate(x,y);ctx.rotate(random()*Math.PI);
+        for(let j=0;j<4;j++) {
+          ctx.rotate(Math.PI/2);ctx.beginPath();ctx.ellipse(0,6,4.6,7.5,0,0,Math.PI*2);ctx.fill();
+        }
+        ctx.restore();ctx.fillStyle='#e6e8d9';ctx.fillRect(x-1.5,y-1.5,3,3);
+      }
+    }
+  }, 7);
   make('glass', 1.8, 1.2, '#425262', (ctx, line) => {
     const sky = ctx.createLinearGradient(0, 0, 0, 512);
-    sky.addColorStop(0, '#344951');
-    sky.addColorStop(.35, '#91a6a5');
-    sky.addColorStop(.6, '#6b827e');
-    sky.addColorStop(1, '#314337');
+    sky.addColorStop(0, '#293747');
+    sky.addColorStop(.26, '#698493');
+    sky.addColorStop(.53, '#b9c7c1');
+    sky.addColorStop(1, '#465748');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, 512, 512);
     for (let x = 0; x < 512; x++) {
-      const top = 235 + Math.sin(x * .022) * 35 + Math.sin(x * .082) * 14 + random() * 20;
-      line(x, top, x, 490, '#20312b81', 1.2);
-      line(x, 0, x, 512, '#eaf2ef15', .7 + Math.sin(x * .15) * .65);
+      const top = 216 + Math.sin(x*Math.PI/64) * 27 + Math.sin(x*Math.PI/16) * 12 + random() * 14;
+      line(x, top, x, 512, '#1d322a9b', 1.4);
+      line(x, 0, x, 512, '#dee5d723', .7 + Math.sin(x * Math.PI/12.8) * .65);
+    }
+    const curtain=ctx.createLinearGradient(0,0,0,512);
+    curtain.addColorStop(0,'#ebe9db72');curtain.addColorStop(1,'#c3b59b36');
+    for(const offset of [0,256]) {
+      for(let x=0;x<103;x+=3) {
+        line(offset+x,0,offset+x,512,curtain,3);
+        line(offset+x,0,offset+x,512,'#272a2e34',1+Math.sin(x*.24));
+      }
     }
     line(42, -20, -129, 512, '#f0fcff21', 65);
     line(100, -20, -71, 512, '#fcffff16', 19);
@@ -128,7 +195,8 @@ function builder(maps, low) {
     tint.set(color);
     for (const [x, y, z] of [a, b, d, e]) {
       g.pos.push(ox + c * x + s * z, oy + y, oz - s * x + c * z);
-      g.color.push(tint.r, tint.g, tint.b);
+      const shade = shadeAt ? shadeAt(x, y, z) : 1;
+      g.color.push(tint.r*shade, tint.g*shade, tint.b*shade);
     }
     if (!uv) {
       const span = (from, to) => Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]);
@@ -174,7 +242,8 @@ function builder(maps, low) {
       geometry.setIndex(batch.idx);
       geometry.computeVertexNormals();
       const material = new THREE.MeshLambertMaterial({
-        map: maps[key].map, vertexColors: true, side: THREE.DoubleSide
+        map: maps[key].map, vertexColors: true, side: THREE.DoubleSide,
+        alphaTest: key==='hydrangea' ? .36 : 0
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = 'Farm • ' + key;
@@ -184,7 +253,8 @@ function builder(maps, low) {
     scene.add(group);
     return group;
   }
-  return { frame, quad, box, pipe, bake };
+  let shadeAt;
+  return { frame, quad, box, pipe, bake, shade(fn) { shadeAt = fn; } };
 }
 
 const wood = 0x50382a, trim = 0x372b24, iron = 0x36434a, slate = 0x525967;
@@ -194,11 +264,11 @@ function joinery({ box, quad }, x, z, width, door, far) {
   const h = top - bottom, y = bottom + h / 2;
   const l = x - width/2, r = x + width/2;
   const glass = door ? .85 : bottom;
-  const u = x * .24;
+  const u = x * .145;
   box(x, y, z + .036, width + .12, h + .12, .09, trim);
   if (door) box(x, y, z + .084, width, h, .035, 0xb3a69a, 'cedar');
-  quad([l,glass,z+.104],[r,glass,z+.104],[r,top,z+.104],[l,top,z+.104],
-    0xd6e0db,'glass',[u,0,u+.8,0,u+.8,1,u,1]);
+  quad([l,glass,z+.109],[r,glass,z+.109],[r,top,z+.109],[l,top,z+.109],
+    (x>0 ? 0xb8c2c8 : 0xeeeade),'glass',[u,.01,u+.78,.01,u+.78,.99,u,.99]);
   if (far) {
     box(x,y,z+.117,.085,h+.02,.05,wood);
     box(x,y+.12,z+.12,width,.062,.039,wood);
@@ -207,7 +277,7 @@ function joinery({ box, quad }, x, z, width, door, far) {
   for (const px of [l, x, r]) box(px, y, z + .119, .058, h + .12, .056, wood);
   for (const py of [bottom, (glass + top)/2, top]) box(x, py, z + .113, width, .048, .046, trim);
   if (door) {
-    for (let j = 1; j < 12; j++) box(l + width * j/12, y, z+.12, .022, h, .032, wood);
+    for (let j = 1; j < 12; j++) if (j !== 6) box(l + width * j/12, y, z+.12, .022, h, .032, wood);
     for (const side of [-1, 1]) box(x + side*.066, 1.11, z+.172, .027, .22, .048, 0x9a8158);
     box(x, .165, z+.14, width + .19, .17, .32, 0x9c9686, 'lime');
   } else {
@@ -268,16 +338,25 @@ function blind({box, pipe}, x, z, width, low) {
   pipe([x-width/2,1.32,z+.221],[x+width/2,1.32,z+.221],.056,0x96744d);
 }
 
-function house(g, spec, i, low, far = false) {
+function streetSide({x,z}) {
+  return Math.abs(z)>Math.abs(x) ? (z<0 ? 0 : 2) : (x<0 ? 1 : 3);
+}
+
+function house(g, spec, i, low, far = false, upper = false) {
   const { x, y, z, w, d, h } = spec;
   const { frame, box, pipe, quad } = g;
   const shed = !far && i === 2;
   const eave = h - 1.59, top = h - .12, body = eave + .18;
+  const hip = far && (i===0 || i===4) ? 2.4 : 0;
+  const street = streetSide(spec);
   const roof = [0xd2d6dc, 0xd39c7e, 0xa1b4c5][i % 3];
   const timber = [0xcac0aa, 0xf4e3ce, 0xb6babc][i % 3];
   const W = w/2+.54, D = d/2+.60;
   frame(x,y,z);
-  box(0, -.115, 0, w+.023, .77, d+.023, 0x827e70, 'lime');
+  // Ambient occlusion under the eaves and sill, also present on mobile when
+  // directional shadows are off. Tile faces remain directly sunlit.
+  g.shade((_,py) => py<.36 ? .56 : py>1.98 && py<eave ? .68 : 1);
+  if (!upper) box(0, -.21, 0, w+.096, 1.07, d+.096, 0xe7e2cc, 'stone');
   box(0, body/2+.12, 0, w, body-.24, d, shed ? 0xc2af95 : 0xded4be, shed ? 'cedar' : 'lime');
   box(0, .56, 0, w+.046, .64, d+.046, timber, 'cedar');
   box(0, .87, 0, w+.105, .074, d+.105, trim);
@@ -289,35 +368,37 @@ function house(g, spec, i, low, far = false) {
   for (let side = 0; side < 4; side++) {
     frame(x,y,z,Math.PI*side/2);
     const width = side % 2 ? d : w, face = (side % 2 ? w : d)/2;
+    const front = side===street, detailed = !far || front;
     const count = side % 2 ? 3 : 4, module = width / count;
     if (shed && side === 0) barnDoors(g, width, face, low);
     for (let j = 0; j < count; j++) {
       if (shed && side === 0 && j < 2) continue;
       const center = module * (j+.5) - width/2;
-      if (!far && j > 0) box(center-module/2, 1.5, face, .122, 2.65, .14, wood);
+      if (j>0 && (detailed || !low)) box(center-module/2, 1.5, face, .122, 2.65, .14, wood);
       if ((j === count-1 && side !== 0) || (j === 0 && side % 2)) {
         box(center, 1.6, face+.01, module-.06, 1.38, .032, timber, 'cedar');
-        if (!far && j > 0 && side % 2) machinery(g, center, face);
+        if (j > 0 && side % 2 && (!far || front && !upper && !low)) machinery(g, center, face);
       } else {
-        const door = side === 0 && j === 1 || i === 1 && side === 3 && j === 1;
-        joinery(g, center, face, module * .78, door, far);
+        const door = far ? front && !upper && j===1 : side === 0 && j === 1 || i === 1 && side === 3 && j === 1;
+        joinery(g, center, face, module * .78, door, !detailed);
         if (!far && i === 1 && side === 0 && j > 1) blind(g,center,face,module*.82,low);
+        if (far && front && !door && (j+i)%3===0) blind(g,center,face,module*.81,true);
       }
     }
 
     if (side % 2 === 0) {
       // The two broad slopes overlap the gables and cast deep eave shadows.
-      const uvW = 2*W/2.1, uvH = Math.hypot(D, top - eave)/1.87;
-      quad([-W,eave,D],[W,eave,D],[W,top,0],[-W,top,0], roof,
-        'roof',[0,0,uvW,0,uvW,uvH,0,uvH]);
+      const uvW = 2*W/2.1, uvH = Math.hypot(D, top - eave)/1.87, cut = hip/2.1;
+      quad([-W,eave,D],[W,eave,D],[W-hip,top,0],[-W+hip,top,0], roof,
+        'roof',[0,0,uvW,0,uvW-cut,uvH,cut,uvH]);
       box(0,eave-.085,D-.09,2*W,.15,.18,trim);
       pipe([-W,eave-.009,D+.03],[W,eave-.009,D+.03],.059,iron);
-      if (!far) {
-        const drain = w/2 - .3;
+      if (detailed) {
+        const drain = w/2 - .184;
         pipe([drain,eave-.05,D],[drain,eave-.35,face+.14],.046,iron);
-        pipe([drain,eave-.35,face+.14],[drain,.22,face+.14],.051,iron);
+        pipe([drain,eave-.35,face+.14],[drain,upper ? .05 : .22,face+.14],.051,iron);
         for (const k of [.64,1.63,2.32]) box(drain,k,face+.112,.137,.051,.18,0x979687);
-        const rows = Math.floor(2*W/.2625);
+        const rows = far ? 0 : Math.floor(2*W/.2625);
         for (let j = 0; j < rows; j++) {
           const px = -W + .2625*(j+.83);
           pipe([px,eave,D+.034],[px,top,0],.037,slate,low ? 4 : 6);
@@ -327,11 +408,21 @@ function house(g, spec, i, low, far = false) {
           box(-width/2+.51*j, eave-.07, face+.25, .074, .09, .47,wood);
         }
       }
+    } else if (hip) {
+      const v=Math.hypot(top-eave,hip)/1.87;
+      quad([-D,eave,W],[D,eave,W],[.001,top,W-hip],[-.001,top,W-hip],roof,
+        'roof',[0,0,2*D/2.1,0,D/2.1,v,D/2.1,v]);
+      box(0,eave-.085,W-.09,2*D,.15,.18,trim);
+      pipe([-D,eave-.009,W+.03],[D,eave-.009,W+.03],.059,iron);
+      for (const sign of [-1,1]) {
+        pipe([D*sign,eave+.015,W],[0,top+.015,W-hip],.094,slate);
+        box(D*sign,eave+.04,W,.141,.07,.14,iron);
+      }
     } else {
       const peak = top - .03;
       // Plaster gable with exposed rafters and a cedar louvred loft vent.
-      quad([-d/2,body-.05,face],[d/2,body-.05,face],
-        [.001,peak,face],[-.001,peak,face],0xccc2ae,'lime');
+      quad([-d/2,body-.05,face+.009],[d/2,body-.05,face+.009],
+        [.001,peak,face+.009],[-.001,peak,face+.009],0xccc2ae,'lime');
       for (const sign of [-1,1]) {
         pipe([D*sign,eave-.062,W-.05],[0,top-.062,W-.05],.096,trim,6);
         pipe([D*sign,eave+.018,W],[0,top+.018,W],.058,slate,6);
@@ -339,37 +430,213 @@ function house(g, spec, i, low, far = false) {
       }
       box(0,body+.55,face,.12,1.12,.145,wood);
       box(0,body+.34,face+.095,.94,.48,.104,trim);
-      if (!far) {
+      if (detailed || !low) {
         for (let j = -2; j <= 2; j++) box(0,body+.34+.079*j,face+.156,.84,.042,.055,0x86664e);
         for (const sign of [-1,1]) box(1.37*sign,body+.295,face+.02,.091,.59,.11,wood);
       }
     }
   }
   frame(x,y,z);
-  box(0,top+.03,0,2*W+.28,.147,.22,slate);
-  pipe([-W-.15,top+.1,0],[W+.15,top+.1,0],.062,iron);
+  const ridge=W-hip;
+  box(0,top+.03,0,2*ridge+.28,.147,.22,slate);
+  pipe([-ridge-.15,top+.1,0],[ridge+.15,top+.1,0],.062,iron);
   for (const sign of [-1,1]) {
-    box((W+.13)*sign,top+.059,0,.07,.195,.293,iron);
-    if (!far) box((W+.135)*sign,top+.136,0,.084,.123,.158,slate);
+    box((ridge+.13)*sign,top+.059,0,.07,.195,.293,iron);
+    if (!far) box((ridge+.135)*sign,top+.136,0,.084,.123,.158,slate);
+  }
+  g.shade(null);
+}
+
+// Houses just outside the field can still be approached to within a few metres.
+// Their street-facing rooms and gardens receive more geometry than their backs.
+function balcony({box,quad,pipe}, width, face, low, variant) {
+  const extent = width*.39, rail = face+.77;
+  box(0,2.81,face+.38,extent*2+.15,.13,.82,0x534537);
+  box(0,2.91,rail,extent*2,.11,.063,iron);
+  box(0,3.78,rail,extent*2+.06,.08,.078,iron);
+  const columns=Math.ceil(extent*2/(low ? .21 : .142));
+  for(let j=0;j<=columns;j++) {
+    const x=extent*(2*j/columns-1);
+    quad([x-.021,2.95,rail],[x+.021,2.95,rail],[x+.021,3.74,rail],[x-.021,3.74,rail],0x51493e);
+  }
+  for(const sign of [-1,1]) {
+    box(sign*extent,3.34,rail,.078,.93,.095,iron);
+    box(sign*extent,3.78,face+.4,.064,.079,.75,iron);
+    pipe([sign*extent*.78,5.42,face+.46],[sign*extent*.78,4.66,face+.46],.022,iron,4);
+  }
+  pipe([-extent*.94,4.66,face+.46],[extent*.94,4.66,face+.46],.022,0xc1c6c4,6);
+  // Folded cotton towels clipped to a drying pole behind the railing.
+  const colors=variant ? [0xe1dfca,0x8aadb9,0xccccaa] : [0x87b8c2,0xfff8e8,0xc3b6a4];
+  for(let j=0;j<3;j++) {
+    const center=(j-1)*.74+(variant?-.49:.63), bottom=3.89-j*.071;
+    const sample=(u,v)=>[center+(u-.5)*(.61+.032*v),
+      4.69+(bottom-4.69)*v+.023*v*Math.sin(u*12),
+      face+.49+.015*Math.cos(u*18)+v*(.049+.029*Math.cos(u*15+j))];
+    for(let k=0;k<9;k++) {
+      const a=k/9,b=(k+1)/9;
+      quad(sample(a,0),sample(b,0),sample(b,.85),sample(a,.85),colors[j]);
+      quad(sample(a,.85),sample(b,.85),sample(b,.88),sample(a,.88),j===1?0x889da8:0xefebd6);
+      quad(sample(a,.88),sample(b,.88),sample(b,1),sample(a,1),colors[j]);
+    }
+    for(const side of [-1,1]) box(center+side*.25,4.69,face+.513,.034,.094,.036,0x637688);
   }
 }
 
-function villageHouse(g, x, z, i) {
-  const y = ground(x,z) - .2;
-  const w = 8 + (i%3), d = 6.4, h = 4.55;
-  const tall = i === 0 || i === 3;
-  const upper = tall ? 2.5 : 0;
-  if (tall) {
-    g.frame(x,y,z);
-    g.box(0,1.09,0,w+.74,3,d+.63,0xb6a48f,'cedar');
-    g.box(0,2.54,0,w+1.4,.168,d+1.37,slate);
-    for (let side = 0; side < 4; side++) {
-      g.frame(x,y,z,Math.PI*side/2);
-      const width = side%2 ? d+.63 : w+.74, face = (side%2 ? w+.74 : d+.63)/2;
-      for (const dx of [-.319,0,.319]) joinery(g,dx*width,face,.264*width,dx === 0,true);
+function veranda(g, width, face, door, i, low) {
+  const { box, quad, pipe }=g;
+  const left=-width/2+.18,right=width/2-.18;
+  const edge=face+(i===0||i===3 ? .89 : .77);
+  // Tiled porch canopy, posts, exposed rafters and projecting timber deck.
+  quad([left,2.45,edge],[right,2.45,edge],[right,2.71,face],[left,2.71,face],0xb2bac1,'roof');
+  box(0,2.4,edge-.019,right-left,.116,.121,trim);
+  box(0,2.44,edge+.013,right-left,.051,.123,slate);
+  for(const px of [left+.14,door-.99,right-.14]) {
+    box(px,1.36,edge-.093,.093,2.29,.096,wood);
+    box(px,.36,edge-.093,.148,.26,.148,0xbcb5a5,'stone');
+    pipe([px,2.4,edge-.09],[px,2.67,face],.036,trim,4);
+  }
+  box(0,.397,face+.333,width-.47,.093,.66,0xc0aea4,'cedar');
+  box(0,.28,face+.282,width-.59,.206,.545,0x4a3b32);
+  // Post box with the Japanese postal mark beside the sliding door.
+  const post=door+1.187;
+  box(post,1.687,face+.059,.368,1.23,.106,wood);
+  box(post,1.34,face+.164,.346,.311,.192,i===3?0x225544:0xaf3627);
+  box(post,1.514,face+.184,.392,.056,.234,i===3?0x2c6552:0xcc3c26);
+  box(post,1.441,face+.264,.275,.027,.022,trim);
+  for (const py of [1.365,1.326]) box(post,py,face+.27,.112,.016,.013,0xf4eddd);
+  box(post,1.286,face+.269,.017,.079,.015,0xf4eddd);
+  // Shaded glass entrance lamp.
+  box(post,1.97,face+.172,.17,.247,.139,0xe0d5b3);
+  for (const py of [1.84,2.1]) box(post,py,face+.167,.208,.044,.191,iron);
+  if (!low) {
+    for (const dx of [-.066,.066]) box(post+dx,1.97,face+.248,.018,.24,.018,iron);
+    // A pair of rubber boots left on the veranda.
+    for (const dx of i%2 ? [] : [-.09,.09]) {
+      const px=door-.61+dx;
+      pipe([px,.464,face+.33],[px,.78,face+.33],.06,0x374441,7,.076);
+      pipe([px,.766,face+.33],[px,.785,face+.33],.079,0xafa375,7);
+      box(px,.485,face+.387,.138,.086,.258,0x354240);
     }
   }
-  house(g,{ x, y: y+upper, z, w, d, h }, i, true, true);
+  if(i===1) {
+    // Three indigo noren panels over the summer entrance.
+    pipe([door-.96,2.246,face+.255],[door+.96,2.246,face+.255],.018,trim,6);
+    for (const col of [-1,0,1]) {
+      const x=door+col*.548;
+      for(let j=0;j<9;j++) {
+        const p=(k,f)=>[x+(k/9-.5)*(.54-f*.018),2.24-.718*f+.01*Math.sin(k*2)*f,face+.266+.027*Math.cos(k*1.5)*f];
+        quad(p(j,0),p(j+1,0),p(j+1,.88),p(j,.88),0x274269,'lime');
+        quad(p(j,.88),p(j+1,.88),p(j+1,.917),p(j,.917),0xcfd4c9);
+        quad(p(j,.917),p(j+1,.917),p(j+1,1),p(j,1),0x28456d);
+      }
+    }
+  }
+}
+
+function flowerpot({pipe,quad}, x, z, seed, low) {
+  const pot=seed%2 ? 0xa05a36 : 0x7a7c65;
+  const n=low?8:14;
+  pipe([x,.256,z],[x,.55,z],.109,pot,n,.17);
+  pipe([x,.515,z],[x,.567,z],.186,pot,n);
+  pipe([x,.54,z],[x,.55,z],.174,0x4b3822,n,0);
+  for(let j=0;j<3;j++) {
+    const angle=j*Math.PI/3+seed*.37;
+    const dx=Math.cos(angle)*.296,dz=Math.sin(angle)*.296;
+    const h=1.075+.059*Math.cos(seed*3+j);
+    quad([x-dx,.501,z-dz],[x+dx,.501,z+dz],[x+dx,h,z+dz],[x-dx,h,z-dz],
+      seed%2?0xf0f8ff:0xffe4eb,'hydrangea',[0,0,1,0,1,1,0,1]);
+  }
+}
+
+function garden(g, width, face, door, i, low) {
+  const {box,quad}=g;
+  // Stone landings with two short wing fences resting on buried footings.
+  const gate=face+1.219;
+  box(0,-.203,face+.54,width+.54,.84,1.53,0xbeb69c,'stone');
+  box(0,.213,face+.54,width+.56,.044,1.55,0xaeaaa0,'lime');
+  box(door,-.082,face+1.36,2.31,.654,.5,0xdfd7c6,'stone');
+  box(door,.249,face+1.394,2.33,.033,.443,0xacafa4,'lime');
+  box(door,.289,face+1.067,1.473,.087,.637,0xc1bfb3,'lime');
+  box(door,.361,face+.836,1.573,.063,.479,0xaba497,'lime');
+  const half=width/2+.12;
+  for(const side of [-1,1]) {
+    const a=side<0?-half:door+1.06,b=side<0?door-1.06:half;
+    box((a+b)/2,.287,gate,b-a,.277,.161,0xcbc7b6,'stone');
+    for (const x of [a,b]) {
+      box(x,.642,gate,.109,.868,.109,wood);
+      box(x,1.07,gate,.124,.054,.125,iron);
+    }
+    if(i%2===0) {
+      for(const y of [.517,.904]) box((a+b)/2,y,gate-.038,b-a,.065,.052,0x684c34);
+      const n=Math.round((b-a)/.141);
+      for(let j=1;j<n;j++) {
+        const x=a+(b-a)*j/n;
+        quad([x-.05,.418,gate],[x+.05,.418,gate],[x+.05,.994,gate],[x-.05,.994,gate],0xdcc29d,'cedar');
+      }
+      for(const y of [.517,.904]) box(side*half,y,face+.73,.055,.066,.971,wood);
+      for(let j=0;j<7;j++) box(side*half,.706,face+.268+j*.137,.04,.584,.087,0xd9be95,'cedar');
+    } else {
+      box((a+b)/2,.702,gate,b-a,.579,.116,0xcec3a7,'stone');
+      box((a+b)/2,1.012,gate,b-a,.076,.174,slate);
+      box(side*half,.605,face+.709,.112,.775,1.02,0xcec3a7,'stone');
+      box(side*half,1.012,face+.693,.154,.073,1.01,slate);
+    }
+    flowerpot(g,door+side*.884,gate+.11,i+(side>0?1:0),low);
+  }
+}
+
+function rooftopAerial({pipe}, x, y, low) {
+  const metal=0x606467;
+  pipe([x,y-.14,0],[x,y+1.39,0],.026,metal,5);
+  for(const side of [-1,1]) pipe([x,y+.73,0],[x+side*.57,y+.034,0],.012,metal,3);
+  pipe([x-.82,y+1.32,0],[x+.82,y+1.32,0],.019,metal,4);
+  const n=low ? 5 : 8;
+  for(let j=0;j<n;j++) {
+    const u=j/(n-1), px=x-.72+u*1.44, span=.19+.17*u;
+    pipe([px,y+1.324,-span],[px,y+1.324,span],.014,metal,3);
+  }
+}
+
+function villageHouse(g, spec, i, low) {
+  const {x, z, width:w, depth:d, h}=spec;
+  const tall=h>6, upper=tall?2.5:0, street=streetSide(spec);
+  // Anchor each house to the high edge of its lot, with masonry reaching
+  // below the downhill edge. The map also reserves room around the eaves.
+  let y=spec.y;
+  for(const dx of [-w/2,0,w/2]) for(const dz of [-d/2,0,d/2]) {
+    y=Math.max(y,ground(x+dx,z+dz)-.208);
+  }
+  house(g,{ x, y:y+upper, z, w, d, h:h-upper },i,low,true,tall);
+  const width=(street%2?d:w), face=(street%2?w:d)/2;
+  if (tall) {
+    g.frame(x,y,z);
+    g.box(0,.936,0,w+.62,3.252,d+.62,0xb7a28a,'cedar');
+    g.box(0,-.157,0,w+.68,1.081,d+.68,0xc4bfb1,'stone');
+    g.box(0,2.534,0,w+.95,.116,d+.95,slate);
+    for (let side = 0; side < 4; side++) {
+      g.frame(x,y,z,Math.PI*side/2);
+      const span = (side%2?d:w)+.62, wall = (side%2?w:d)/2+.31;
+      for(const dx of [-.319,0,.319]) {
+        if(side!==street && dx===-.319) {
+          if (!low && Math.abs(side-street)!==2) machinery(g,dx*span,wall);
+        } else {
+          joinery(g,dx*span,wall,.237*span,dx===0&&side===street,side!==street);
+          if(side!==street && dx>0) blind(g,dx*span,wall,.24*span,true);
+        }
+      }
+      for(const dx of [-.48,-.16,.16,.48]) g.box(dx*span,1.4,wall,.12,2.35,.143,wood);
+    }
+    g.frame(x,y,z,Math.PI*street/2);
+    balcony(g,width,face,low,i!==0);
+  }
+  if (i===1 || i===3 || i===4) {
+    g.frame(x,y,z);
+    rooftopAerial(g,w*.116,h,low);
+  }
+  const door=tall || street%2?0:-width/8;
+  g.frame(x,y,z,Math.PI*street/2);
+  veranda(g,width,face+(tall ? .31 : 0),door,i,low);
+  garden(g,width,face,door,i,low);
 }
 
 function strawStack({ frame, quad, box }, bale, low, random) {
@@ -428,7 +695,10 @@ function strawStack({ frame, quad, box }, bale, low, random) {
 
 function utilities({ frame, box, pipe }, low) {
   const line = 0x26282b, insulator = 0xe3e3d8;
-  const end = z => ({ ...poles[0], z, y: ground(poles[0].x,z)-.1 });
+  const end = z => {
+    const x=poles[0].x-(z<0?1.95:0);
+    return { ...poles[0], x, z, y: ground(x,z)-.1 };
+  };
   const chain = [end(-53), ...poles, end(49)];
   for (const { x, y, z, h } of chain) {
     frame(x,y,z);
@@ -470,7 +740,7 @@ function utilities({ frame, box, pipe }, low) {
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         const sag = t * (1-t) * (height < 6 ? 3.15 : 2.08);
-        const p = [a.x + offset, a.y + (b.y-a.y)*t + height - sag, a.z + (b.z-a.z)*t];
+        const p = [a.x + (b.x-a.x)*t + offset, a.y + (b.y-a.y)*t + height - sag, a.z + (b.z-a.z)*t];
         if (prev) pipe(prev,p,height < 6 ? .023 : .015,line,3);
         prev = p;
       }
@@ -515,8 +785,6 @@ export function addFarm(scene, low = false) {
   bales.forEach(spec => strawStack(g,spec,low,random));
   utilities(g,low);
   boundary(g);
-  for (const [i,[x,z]] of [[-11,-42],[24,-43],[43,18],[-43,-21],[-19,42]].entries()) {
-    villageHouse(g,x,z,i);
-  }
+  villageHouses.forEach((spec,i) => villageHouse(g,spec,i,low));
   return g.bake(scene);
 }

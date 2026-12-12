@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ground, canalX, roadX, fields, houses, trees } from './map.js';
+import { ground, canalX, roadX, fields, houses, villageHouses, trees } from './map.js';
 
 // Project a mirrored hemisphere photograph above the landscape and into the water.
 const sampleSky = `
@@ -36,17 +36,60 @@ function dome(scene,cloud) {
   return sky;
 }
 
-function soil(scene,atlas,low) {
+// A baked ground-light mask for mobile, where live shadow maps are off.
+// The forest edge contributes to this same texture as it places each trunk.
+function groundLight(low){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';
+  ctx.fillRect(0,0,512,512);
+  ctx.setTransform(4,0,0,4,256,256);
+  const texture=new T.CanvasTexture(canvas);
+  texture.flipY=false;
+  const brush=ctx.createRadialGradient(0,0,0,0,0,1);
+  brush.addColorStop(0,'black');
+  brush.addColorStop(.55,'rgba(0,0,0,.74)');
+  brush.addColorStop(1,'transparent');
+  function shade(x,z,r,opacity){
+    ctx.save();
+    ctx.translate(x,z);
+    ctx.scale(r,r);
+    ctx.fillStyle=brush;
+    ctx.globalAlpha=opacity;
+    ctx.fillRect(-1,-1,2,2);
+    ctx.restore();
+  }
+  function tree(x,z,r,h){
+    shade(x,z,.47+r*.45,.57);
+    if(low) {
+      // The shadow follows the direction of the sun, broken up at the crown.
+      const sx=x+h*.41,sz=z-h*.31;
+      shade(sx,sz,r*1.44,.39);
+      for(let i=0;i<11;i++){
+        const a=x+i*2.4;
+        shade(sx+r*Math.cos(a)*.78,sz+r*Math.sin(a)*.78,r*(.47+.18*Math.cos(z+a*3)),.28);
+      }
+    } else shade(x,z,r*1.36,.14);
+  }
+  for(const a of trees)tree(a.x,a.z,a.r*7,4.6+a.r*7);
+  return {texture,tree};
+}
+
+function soil(scene,atlas,low,light) {
   // Uneven grid spacing keeps the banks smooth without tessellating distant hills.
   const axis = [];
-  for(let i=-54;i<-14;i++) axis.push(i*3);
+  for(let i=-54;i<-17;i++) axis.push(i*3);
+  for(let i=-17;i<-14;i++) axis.push(i*3,i*3+1,i*3+2);
   const n=low ? 156 : 220;
   for(let j=0;j<n;j++) axis.push(-42+j*84/n);
-  for(let i=14;i<=54;i++) axis.push(i*3);
+  for(let i=42;i<51;i++) axis.push(i);
+  for(let i=17;i<=54;i++) axis.push(i*3);
   const axisX = axis.slice();
   for(let x=-6.13;x<5;x+=low ? .22 : .16) axisX.push(x);
   axisX.sort((a,b)=>a-b);
   const pos=[],mask=[],idx=[],w=axisX.length;
+  const buildings=[...houses,...villageHouses.map(a=>({...a,w:a.width+.68,d:a.depth+.68}))];
   for(const z of axis) for(const x of axisX) {
     const i = pos.length/3;
     const y = ground(x,z);
@@ -55,24 +98,20 @@ function soil(scene,atlas,low) {
     const width=1.2+.1*Math.sin(z*.71)+.07*Math.sin(z*2.97);
     const path=Math.min(lane-width,Math.abs(z)-.94,Math.abs(z+17)-.81);
     const edge = Math.max(Math.abs(x),Math.abs(z));
-    let occlusion = 1;
-    if(edge<41){
-      for(const t of trees) {
-        const d2 = (t.x-x)**2+(t.z-z)**2;
-        if(d2 < 18) occlusion*=1-.7/(1+d2*1.4);
+    let occlusion=1, yard=0;
+    if(edge<54)for(const a of buildings) {
+      const dx=x-a.x,dz=z-a.z;
+      const d=Math.max(Math.abs(dx)-a.w*.5,Math.abs(dz)-a.d*.5);
+      occlusion*=.35+.65*T.MathUtils.smoothstep(d,-.45,1.7);
+      if(low){
+        const shadow=Math.max(Math.abs(dx-a.h*.23)-a.w*.5-a.h*.21,Math.abs(dz+a.h*.17)-a.d*.5-a.h*.16);
+        occlusion*=.55+.45*T.MathUtils.smoothstep(shadow,-.15,1.1);
       }
-      for(const a of houses) {
-        const d=Math.max(Math.abs(a.x-x)-a.w*.5, Math.abs(a.z-z)-a.d*.5);
-        occlusion*=T.MathUtils.clamp(.43+d*.45,.3,1);
-      }
+      yard=Math.max(yard,.79-.53*d);
     }
-    if(low && edge<42) {
-      for(const t of trees) {
-        const d2 = (t.x+2-x)**2+(t.z-1.4-z)**2;
-        if (d2 < 25) occlusion *= .63 + .37*d2/25;
-      }
-    }
-    let dirt = Math.max(.5-path*1.65,1.3-(bank-1)*1.9);
+    // Farm tracks disappear into grass before the wooded slopes begin.
+    const worn = 1-T.MathUtils.smoothstep(edge+Math.sin(x*.8+z*.74),44,55);
+    let dirt = Math.max(Math.min(1,.5-path*1.65)*worn,Math.min(1,1.3-(bank-1)*1.9)*worn,yard);
     if(y<0) {dirt=1;occlusion*=bank<2.25 ? .52:.4;}
     const rut = 1 - Math.max(0,1-Math.abs(lane-.72)*4.3)*.14;
     pos.push(x,y,z);
@@ -87,11 +126,12 @@ function soil(scene,atlas,low) {
   const mat = new T.MeshLambertMaterial({vertexColors:true});
   mat.onBeforeCompile = shader => {
     shader.uniforms.atlas={value:atlas};
+    shader.uniforms.floorLight={value:light};
     shader.vertexShader='varying vec2 plot;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       plot=position.xz;
     `);
-    shader.fragmentShader='uniform sampler2D atlas; varying vec2 plot;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.fragmentShader='uniform sampler2D atlas, floorLight; varying vec2 plot;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       vec2 st=plot*.30+vec2(.007*sin(plot.y*3.8),.009*sin(plot.x*3.2));
       vec2 uv=mix(vec2(.01),vec2(.99),abs(fract(st*.5)*2.-1.))*vec2(.5,1.);
       vec3 grass=texture2D(atlas,uv+vec2(.5,0.)).rgb;
@@ -99,8 +139,10 @@ function soil(scene,atlas,low) {
       float path=smoothstep(.12,.87,vColor.r+(grass.g-.22)*.9);
       vec3 color=mix(grass*vec3(.84,.84,.93),clay*vec3(.98,.93,.87),path);
       color*=.95+.08*sin(plot.x*1.91+plot.y*.7)+.045*sin(plot.x*.91-plot.y*.46);
-      vec3 hillside=vec3(.04,.148,.086)*(.7+.3*sin(plot.x*.41+sin(plot.y*.33)));
-      diffuseColor.rgb=mix(color*vColor.g,hillside,vColor.b);
+      vec3 hillside=vec3(.034,.12,.064)*(.7+.3*sin(plot.x*.41+sin(plot.y*.33)));
+      vec2 shadowUV=plot/128.+.5;
+      float sun=texture2D(floorLight,shadowUV+.002*(grass.rg-.3)).r;
+      diffuseColor.rgb=mix(color*vColor.g,hillside,vColor.b)*mix(vec3(.09,.16,.27),vec3(1.),sun);
     `);
   };
   const mesh=new T.Mesh(geo,mat);
@@ -177,10 +219,12 @@ export async function addLandscape(scene,low) {
   atlas.anisotropy=low ? 2 : 6;
   cloud.wrapS=T.MirroredRepeatWrapping;
   const sky=dome(scene,cloud);
-  soil(scene,atlas,low);
+  const light=groundLight(low);
+  soil(scene,atlas,low,light.texture);
   const seconds=water(scene,cloud);
   return {
     update(time,camera){sky.position.copy(camera.position);seconds.value=time;},
-    dispose(){atlas.dispose();cloud.dispose();}
+    treeShadow:light.tree,
+    dispose(){atlas.dispose();cloud.dispose();light.texture.dispose();}
   };
 }

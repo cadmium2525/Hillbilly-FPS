@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#071422">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ど田舎FPS">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/app-180.png">
   <title>ど田舎FPS ｜ 里山ペイントバトル</title>
   <meta name="description" content="夏の山村を舞台に、田んぼに隠れてペイントバトル。CPUと4対4、またはひとりでエンドレス戦に挑もう。">
   <link rel="icon" href="./assets/mark.svg">
@@ -15,6 +21,8 @@
   <canvas id="world" hidden aria-label="夏ノ原村の3Dフィールド"></canvas>
   <main id="home">
     <div class="utilities">
+      <button id="updateGame" class="pill" hidden><i data-icon="reload"></i>更新する</button>
+      <button id="install" class="pill" data-open="installGuide" hidden><i data-icon="install"></i>アプリで遊ぶ</button>
       <button class="circle" id="sound" title="サウンド" aria-label="サウンド" aria-pressed="true" data-icon="sound"></button>
       <button class="circle" id="fullscreen" title="全画面" aria-label="全画面" data-icon="expand"></button>
     </div>
@@ -72,6 +80,19 @@
   </section>
   <dialog id="modal">
     <button id="back" class="circle" data-icon="close" aria-label="閉じる"></button>
+    <section id="installGuide" hidden>
+      <h2><i data-icon="install"></i>アプリで遊ぶ</h2>
+      <div class="app-preview"><img width="64" height="64" alt="" id="appIcon"><div>ど田舎FPS<p class="cacheStatus" role="status"></p></div></div>
+      <p>ホーム画面からゲームを直接開けます。オフラインの準備が終わると、通信がない場所でもCPUと対戦できます。</p>
+      <div id="iosHelp" hidden>
+        <h3>iPhone・iPad</h3>
+        <ol><li>Safariでこのページを開き、「共有」<i data-icon="share"></i> をタップ。</li>
+        <li>「ホーム画面に追加」を選択。</li><li>「Webアプリとして開く」が表示されたらオンにして、「追加」をタップ。</li></ol>
+      </div>
+      <p id="manualHelp" hidden>ブラウザのメニューで「アプリをインストール」や「ホーム画面に追加」を選んでください。項目がない場合は、Chrome または Edge でお試しください。</p>
+      <button id="installNow" class="primary" hidden><i data-icon="install"></i>インストール</button>
+      <button class="secondary" data-back>閉じる</button>
+    </section>
     <section id="settings" hidden>
       <h2><i data-icon="settings"></i>設定</h2>
       <label>酔い軽減<input type="checkbox" id="comfort"></label>
@@ -83,6 +104,7 @@
       <label>サウンド<input type="checkbox" id="audio"></label>
       <label>画質<select id="quality"><option value="auto">自動</option><option value="low">軽量</option><option value="high">高画質</option></select></label>
       <p>画質は次の試合から反映されます。</p>
+      <p class="cacheStatus" role="status"></p>
       <button class="primary" data-back>完了</button>
     </section>
     <section id="guide" hidden>

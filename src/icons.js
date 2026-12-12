@@ -1,5 +1,6 @@
 // A small set of game-specific, inline UI glyphs.
 const paths = {
+  install:'<path d="M12 2v12m-5-5 5 5 5-5M3 14v6h18v-6"/>',
   team:'<g fill="currentColor" stroke="none"><circle cx="12" cy="7" r="4"/><circle cx="3.7" cy="9.2" r="2.8"/><circle cx="20.3" cy="9.2" r="2.8"/><path d="M5 20v-1a7 6 0 0 1 14 0v1zM0 19v-1a4.3 4.3 0 0 1 5.7-4.3A8.2 8.2 0 0 0 3.4 19zm24 0v-1a4.3 4.3 0 0 0-5.7-4.3 8.2 8.2 0 0 1 2.3 5.3z"/></g>',
   endless:'<path stroke-width="2.8" d="M12 12C8 6.5 7.5 6 5.4 6 0 6 0 18 5.4 18c4.4 0 8.8-12 13.2-12 5.4 0 5.4 12 0 12-2 0-3.2-1.3-6.6-6Z"/>',
   target:'<circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',

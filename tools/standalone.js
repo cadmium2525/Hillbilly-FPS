@@ -15,12 +15,13 @@ const imports = {
 for (const name of readdirSync('src').filter(n=>n.endsWith('.js'))) {
   const source=read('src/'+name)
     .replace(/(['"])\.\/([\w-]+\.js)\1/g, "$1game/$2$1")
-    .replace(/\.\/output\/imagegen\/[\w-]+\.webp/g,asset);
+    .replace(/\.\/(?:output\/imagegen|assets\/people)\/[\w-]+\.webp/g,asset);
   imports['game/'+name]=moduleUrl(source);
 }
 
 const styles = read('style.css').replaceAll('url(./output/imagegen/summer.webp)','var(--backdrop)');
 const html = read('index.html')
+  .replace(/<link rel="(?:manifest|apple-touch-icon)".*>/g,'')
   .replace(/<link rel="preload".*>/,'')
   .replace(/<link rel="stylesheet".*>/,()=>'<style>:root{--backdrop:url('+asset('output/imagegen/summer.webp')+')}\n'+styles+'</style>')
   .replace('./assets/mark.svg',asset('./assets/mark.svg'))

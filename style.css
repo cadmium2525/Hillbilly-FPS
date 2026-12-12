@@ -18,6 +18,25 @@ svg{width:1.4em;height:1.4em;flex:none}
 #home{background:linear-gradient(0deg,#020d18cf,transparent 17%),linear-gradient(90deg,rgba(1,11,23,.48),rgba(1,9,22,.1) 39%,transparent 59%),url(./output/imagegen/summer.webp) center center / cover}
 .utilities{position:absolute;top:var(--top);right:var(--right);display:flex;gap:12px;z-index:1}
 .circle{font-size:16px;height:46px;width:46px;background:rgba(3,16,30,.76);border-radius:50%;border:1px solid #ffffff60;backdrop-filter:blur(6px)}
+.pill{font-size:14px;background:#041728e0;padding:0 1.15em;border:1px solid #9cffe9ab;border-radius:30px;letter-spacing:.035em;box-shadow:0 2px 8px #0003;min-height:39px}
+.pill i{color:var(--aqua)}
+#updateGame{background:var(--aqua);color:var(--ink);border-color:#ccfffa}
+#updateGame i{color:inherit}
+#updateGame:not([hidden]) + #install{display:none}
+.app-preview{display:flex;align-items:center;gap:16px;padding:14px;background:#ffffff0a;border-radius:10px;margin-bottom:16px;font-size:19px}
+.app-preview img{border-radius:15px}
+#modal .cacheStatus{color:var(--aqua);font-size:13px;line-height:1.6}
+.cacheStatus:empty{display:none}
+#installGuide ol{margin:6px 0;padding-left:1.4em;font-size:14px;font-weight:500;line-height:1.8;color:#eef7ff}
+#iosHelp svg{vertical-align:middle;width:1.13em;height:1.13em}
+#manualHelp{margin:14px 0 18px}
+@media(hover:hover){.pill:hover{background:#183951}}
+@media(max-width:940px),(max-height:610px){.pill{font-size:12px;min-height:36px;padding:0 .9em}.utilities{gap:8px}}
+@media(display-mode:standalone){
+  .utilities{top:max(12px,calc(env(safe-area-inset-top) + 6px));right:max(4vw,calc(env(safe-area-inset-right) + 8px))}
+  #fullscreen{display:none}
+  #hud{--sky:max(2.9vh,calc(env(safe-area-inset-top) + 6px))}
+}
 .lobby{position:absolute;left:var(--left);top:46.2%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:flex-start;gap:clamp(20px,6.8vh,78px)}
 h1{width:min(46.8vw,83vh,880px);margin-left:-1.65vw;transform:rotate(-3deg);filter:drop-shadow(0 5px 1px #03111f54)}
 h1 img{display:block;width:100%;height:auto}
@@ -192,7 +211,7 @@ kbd{color:var(--ink);background:#fffe;border-radius:3px;display:inline-block;tex
  #modes{width:min(77vw,44vh);min-width:0;gap:1.6vh;margin-left:1.5em}
  .mode{height:clamp(56px,9.4vh,90px);font-size:clamp(17px,2.65vh,27px)}
  .mode.compact{height:clamp(44px,7.5vh,70px)}
- .utilities{top:max(1.7vh,env(safe-area-inset-top));right:5vw}
+ .utilities{top:max(1.7vh,calc(env(safe-area-inset-top) + 5px));right:5vw}
  .circle{width:39px;height:39px;font-size:14px}
  footer{justify-content:center;left:0;right:0;bottom:max(3.6vh,env(safe-area-inset-bottom))}
  .links{font-size:clamp(13px,3.65vw,17px);gap:5vw}

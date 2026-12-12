@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.js",
-    "package": "node tools/standalone.js",
+    "offline": "node tools/offline.js",
+    "package": "node tools/offline.js && node tools/standalone.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

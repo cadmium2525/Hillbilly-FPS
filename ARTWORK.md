@@ -1,6 +1,20 @@
 # 画像素材の作成記録
 
-内蔵の画像生成ツールで4点を新規に作成してWebP形式で保存しました。外部の画像配信サービスや実行時の生成APIは使いません。以下に生成時のプロンプトを記載します。
+内蔵の画像生成ツールで6点を新規に作成してWebP形式で保存しました。外部の画像配信サービスや実行時の生成APIは使いません。ホーム画面用のアイコンは自作の `assets/app-icon.svg` を元にPNGで書き出しています。以下にWebP画像の生成時のプロンプトを記載します。
+
+## 人物の顔　`assets/people/faces.webp`
+
+架空の成人4人の画像を、農家の顔と選手のゴーグル越しの目元に使用します。鼻や頬、目のくぼみなどの形状は3Dモデルで表現しています。
+
+```text
+Produce a 1024x1024 square 2x2 facial texture reference atlas: four equally sized square photographs edge-to-edge, no gutters. Each square is a tightly cropped exactly frontal, telephoto orthographic calibrated face scan of a different completely fictional Japanese adult rice farmer, portrait looking straight into camera. Personalities: top left active fit weathered Japanese man age 42 with sparse dark stubble, slightly tanned olive skin, short dark hair. Top right lean Japanese woman age 38 with tanned skin hair tucked behind both ears. Bottom left sunny weathered elderly Japanese man age 64, dark tanned skin, short graying brows, some faint white stubble. Bottom right athletic Japanese man age 28 smooth face, short black hair. Faces look like real people you would see working outdoors in rural Japan, expressive yet neutral relaxed closed mouth, brown eyes open looking exactly straight ahead. No make up, hats, jewelry, frames, glasses, accessories, facial obstructions, graphic elements, lines or typography. Consistent framing with entire face visible from hairline to chin, ears near edges, face width including ears fills 80% of tile, eyes line 48% of tile height, chin at 93% of tile, no shoulders, bare beige background. Extremely high detailed texture, map-quality photography, subtle skin pores and sun marks, hair strands, eyebrows, skin wrinkles, no retouching. Use perfectly symmetrical flat bright soft even ambient frontal daylight calibrated for albedo texture mapping, without shadows, equal brightness on both cheeks, no dramatic highlights or gloss, both ears visible. All four squares aligned at eyebrows and chin.
+```
+
+## 作業着・手袋・麦わら帽子　`assets/people/textile.webp`
+
+```text
+Photorealistic 3D material texture atlas, square. EXACT 2 by 2 layout of four perfectly square seamless fabric texture scans tightly touching without borders or margins. Top left square: muted soft sky blue Japanese farmer's cotton workshirt material with organic diagonal fine wrinkled creases, gentle irregular folds and tiny signs of dirt and sweat. Top right: indigo navy blue worn nylon twill work trousers fabric with fine radiating diagonal compression creases, doubled stitching and small dusty worn areas. Bottom left: ivory worn cotton work glove material, fine knitted texture, rubberized grip micro dots and subtle mottled dust stains. Bottom right: golden woven straw hat material, fine tightly woven Japanese rice straw braids. No actual clothing objects, only continuous MATERIAL swatches photographed completely flat from directly above. Same scale in all quadrants, each swatch represents 30 cm by 30 cm. Uniform diffuse studio lighting, authentic textile fiber microdetail, natural subtle tonal changes. No words, no people, no lettering, no items placed on fabric, no patches, no frames. Each quadrant filled completely with one material.
+```
 
 ## タイトル画面　`output/imagegen/summer.webp`
 

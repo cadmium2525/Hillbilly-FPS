@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ground, fields, trees, canalX, inCanal, inRice, road, roadX } from './map.js';
+import { ground, fields, trees, canalX, inCanal, inRice, road, roadX, houses, villageHouses } from './map.js';
 
 // All foliage is generated locally. A separate seed keeps scenery independent
 // from the random sequence used by the bots.
@@ -13,6 +13,39 @@ const TAU = Math.PI * 2;
 const { sin, cos } = Math;
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const color = value => new THREE.Color(value);
+
+// Keep every part of a plant outside the roof and porch, even at full sway.
+// Village house footprints already include the eaves. The playable houses
+// supply collision boxes at the walls, so expand those to include gutters.
+const yards = [
+  ...villageHouses,
+  ...houses.map(({x,z,w,d}) => ({x,z,w:w+1.8,d:d+1.8}))
+];
+function clearance(x,z) {
+  let distance = Infinity;
+  for (const a of yards) {
+    distance = Math.min(distance, Math.max(Math.abs(x-a.x)-a.w*.5, Math.abs(z-a.z)-a.d*.5));
+  }
+  return distance;
+}
+
+// A roadside trunk must remain at its simulation coordinates. Keep all its
+// connected limbs on the same side of each nearby roof as their parent.
+function arborBounds(x,z) {
+  const bounds = new THREE.Box3(vec(-Infinity,0,-Infinity),vec(Infinity,0,Infinity));
+  for (const a of yards) {
+    const dx = x-a.x, dz = z-a.z;
+    const axis = Math.abs(dx)-a.w*.5 > Math.abs(dz)-a.d*.5 ? 'x' : 'z';
+    const r = (axis === 'x' ? a.w : a.d) * .5;
+    if ((axis === 'x' ? dx : dz) > 0) bounds.min[axis] = Math.max(bounds.min[axis], a[axis]+r);
+    else bounds.max[axis] = Math.min(bounds.max[axis], a[axis]-r);
+  }
+  return (point, radius) => {
+    point.x = THREE.MathUtils.clamp(point.x,bounds.min.x+radius,bounds.max.x-radius);
+    point.z = THREE.MathUtils.clamp(point.z,bounds.min.z+radius,bounds.max.z-radius);
+    return point;
+  };
+}
 
 function texture(width, height, draw) {
   const canvas = document.createElement('canvas');
@@ -170,6 +203,25 @@ function cardGeometry(crossed = false) {
   return geometry;
 }
 
+// Bend the foliage at its centre. A spray viewed along its stem then still
+// has a visible crown instead of collapsing into a horizontal or vertical line.
+function branchGeometry(low) {
+  const geometry = new THREE.BufferGeometry();
+  // On mobile, crease the two triangles at their diagonal instead of using
+  // four triangles. Both shapes keep the stem attached to its parent branch.
+  const points = low
+    ? [-.5,0,.095, .5,0,-.095, .5,1,.15, -.5,1,-.15]
+    : [-.5,0,0, .5,0,0, .5,1,.07, -.5,1,.07, 0,.51,-.21];
+  const normal = [0,1,0, 0,1,0, 0,1,0, 0,1,0];
+  const uv = [0,0, 1,0, 1,1, 0,1];
+  if (!low) { normal.push(0,1,0); uv.push(.5,.51); }
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setIndex(low ? [0,1,2,0,2,3] : [0,1,4, 1,2,4, 2,3,4, 3,0,4]);
+  return geometry;
+}
+
 function leafMaterial(map, clock, sway, alphaTest = .30) {
   const material = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest });
   material.onBeforeCompile = shader => {
@@ -258,12 +310,13 @@ function tubes(capEnds = false) {
   return { limb, finish };
 }
 
-function roadsideTrees(scene, low, clock, leaf) {
+function roadsideTrees(scene, low, clock, leaf, bark, branches) {
   const rand = randomSource(625);
   const canopy = randomSource(2007);
   const { limb, finish } = tubes();
   const foliage = [], undergrowth = [];
   for (const { x, z, r } of trees) {
+    const trim = arborBounds(x,z);
     const y = ground(x, z);
     const h = 4.6 + r * 7 + rand(-1.2, 1.72);
     const span = h * rand(.26, .49);
@@ -272,7 +325,7 @@ function roadsideTrees(scene, low, clock, leaf) {
     const base = vec(x, y, z);
     const trunkHeight = rand(2.39, 3.82);
     const fork = base.clone().add(vec(rand(-.32,.32), trunkHeight, rand(-.32,.32)));
-    const top = fork.clone().add(vec(rand(-1.04,1.04), h - trunkHeight, rand(-1.04,1.04)));
+    const top = trim(fork.clone().add(vec(rand(-1.04,1.04), h - trunkHeight, rand(-1.04,1.04))),.84);
     const spine = [
       vec(x, y - .21, z), base.clone().add(vec(0, .28, 0)),
       base.clone().lerp(fork, .51).add(vec(.08 * sin(z), 0, .08 * cos(x))), fork,
@@ -282,7 +335,7 @@ function roadsideTrees(scene, low, clock, leaf) {
     for (let i = 0; i < 7; i++) {
       const a = i * TAU / 7 + rand(-.19, .19);
       const d = vec(cos(a), 0, sin(a));
-      const end = base.clone().addScaledVector(d, rand(1.8, 3.6) * r);
+      const end = trim(base.clone().addScaledVector(d, rand(1.8, 3.6) * r),.4);
       end.y = ground(end.x, end.z) - .12;
       const middle = base.clone().addScaledVector(d, r * 1.3);
       middle.y += .08;
@@ -299,9 +352,9 @@ function roadsideTrees(scene, low, clock, leaf) {
       const outward = vec(cos(theta), 0, sin(theta));
       const start = fork.clone().lerp(top, k * .89);
       const extent = span * (.32 + .68 * cos(k * 1.52)) * rand(.70, 1.09);
-      const end = start.clone().addScaledVector(outward, extent);
+      const end = trim(start.clone().addScaledVector(outward, extent),1.04);
       end.y += rand(.72, 1.86);
-      const elbow = start.clone().lerp(end, .52).add(vec(rand(-.33,.33), rand(-.32,.45), rand(-.33,.33)));
+      const elbow = trim(start.clone().lerp(end, .52).add(vec(rand(-.33,.33), rand(-.32,.45), rand(-.33,.33))),.84);
       const radius = r * rand(.25, .43) * (1 - .52 * k);
       const joint = elbow.clone().lerp(end, .51).add(vec(.13*cos(i),-.14*sin(theta*3),.14*sin(i)));
       limb([start, elbow, joint, end], [radius, radius * .57, radius * .35, .013], wood, low ? 4 : 6);
@@ -311,6 +364,7 @@ function roadsideTrees(scene, low, clock, leaf) {
         if (j !== 0) {
           const offshoot = theta + j * rand(.65, 1.44);
           tip.copy(elbow).add(vec(cos(offshoot) * extent * .43, rand(.31, 1.38), sin(offshoot) * extent * .43));
+          trim(tip,1.04);
           limb([elbow, tip], [radius * .46, .017], wood, 4);
         }
         const size = h * rand(.147, .256);
@@ -318,32 +372,155 @@ function roadsideTrees(scene, low, clock, leaf) {
           const angle = theta + s * 2.4 + canopy(-.43, .43);
           const tilt = canopy(.09, 1.6);
           const shade = hue.clone().multiplyScalar(light * canopy(.78, 1.23) * (1.28 - .25 * tilt));
-          const scale = size * canopy(.75, 1.15);
+          const scale = Math.min(size * canopy(.75, 1.15), .76 * clearance(tip.x,tip.z));
           foliage.push([tip.x, tip.y - .1, tip.z, scale * 1.24, scale, angle, shade, tilt, canopy(-.73, .73)]);
         }
       }
     }
   }
-  const wood = finish(new THREE.MeshLambertMaterial({ map: barkMap(rand), vertexColors: true }));
+  const wood = finish(new THREE.MeshLambertMaterial({ map: bark, vertexColors: true }));
   wood.castShadow = wood.receiveShadow = true;
   wood.name = 'Zelkova branches';
   scene.add(wood);
-  cards(scene, 'Zelkova crowns', cardGeometry(), leafMaterial(leaf, clock, .012, .235), foliage, true);
+  cards(scene, 'Zelkova crowns', branches, leafMaterial(leaf, clock, .012, .235), foliage, true);
   cards(scene, 'Shoots', cardGeometry(true), leafMaterial(leaf, clock, .026), undergrowth);
 }
 
+// A cedar bough, its stem at the bottom. Smaller, drooping side sprays
+// break up the silhouette of each whorl of branches.
+function cedarMap(rand) {
+  return texture(256, 256, ctx => {
+    stroke(ctx,'#65472f',4,128,256,128,12);
+    for (let j = 0; j < 51; j++) {
+      const t = j / 51, side = j % 2 === 0 ? 1 : -1;
+      const y = 246 - 224*t;
+      const dx = side * rand(52,111) * (1 - .83*t);
+      const dy = rand(-67,-27) * (1 - .6*t);
+      const hue = rand(94,125), l = rand(17,32) + 8*t;
+      for (let i = 0; i <= 21; i++) {
+        const k = i / 21;
+        const x = 128 + k*dx, z = y + k*dy;
+        const shade = 'hsl('+hue+',39%,'+(l+rand(-6,9))+ '%)';
+        stroke(ctx,shade,rand(1.7,4),x,z+2,x+rand(-5,12)*side,z-rand(9,24));
+      }
+    }
+  });
+}
+
+// The forest edge is visible from the boundary. Give each nearby tree
+// a grounded trunk and a crown with real depth. Understory is built from
+// small rooted clusters, never stretched to the width of a whole tree.
+function forestEdge(scene,low,clock,leaf,cedar,bark,branches,treeShadow) {
+  const rand = randomSource(6561);
+  const floor = randomSource(1389);
+  const {limb,finish} = tubes();
+  const conifers = [], crowns = [], shrubs = [];
+  function thicket(x,z,height) {
+    if (clearance(x,z) < 1.57*height || road(x,z)) return;
+    const y = ground(x,z) - .15;
+    const base = color(floor()<.4 ? '#a3c39d' : '#cfd09d').multiplyScalar(floor(.49,.87));
+    const start = floor(0,TAU);
+    for (let i=0; i < (low ? 4 : 6); i++) {
+      const angle = start + i*2.398;
+      const h = height*floor(.77,1.17);
+      const tilt = i ? floor(.41,1.29) : .21;
+      const shade = base.clone().multiplyScalar(1.34 - tilt*.31);
+      shrubs.push([x,y,z,h*1.17,h,angle,shade,tilt,floor(-.41,.41)]);
+    }
+  }
+  // Jittered strata avoid both a planted grid and unrealistically large gaps.
+  // Reserve the maximum radial sweep of the entire crown around each trunk.
+  for (let i=-54; i<=54; i+=6) for (let j=-54; j<=54; j+=6) {
+    const x = i+rand(-2.66,2.66), z = j+rand(-2.66,2.66);
+    const edge = Math.max(Math.abs(x),Math.abs(z));
+    if (edge < 40.7 || road(x,z) || rand() < .09) continue;
+    const pine = sin(x*.19)+sin(z*.23) + rand(-1.26,1.27) > .15;
+    const h = pine ? rand(8.5,15.3) : rand(5.1,11.3);
+    const radius = Math.min(clearance(x,z)-.28, h*(pine ? rand(.19,.27) : rand(.33,.5)));
+    if (radius < (pine ? 1.35 : 2.05)) continue;
+    treeShadow?.(x,z,radius,h);
+    const y = ground(x,z), r = h * rand(.016,.024);
+    const trunk = color('#d6cebb').multiplyScalar(rand(.58,1.09));
+    const fork = vec(x,y+h*(pine ? .24 : .29),z);
+    const tip = vec(x+rand(-.06,.06)*radius,y+h*.91,z+rand(-.06,.06)*radius);
+    const base = vec(x,y-.43,z);
+    limb([base,vec(x,y+.34,z),fork,tip],[2.02*r,r,.78*r,.022],trunk,low?5:7);
+    thicket(x,z,floor(.61,1.28));
+    const tint = color(pine ? '#bcddc5' : rand()<.5 ? '#cdd8b4' : '#e3edbe')
+      .multiplyScalar(rand(.66,1.08));
+    const count = pine ? (low?33:49) : (low?8:10);
+    for (let k=0; k<count; k++) {
+      const q = k/count, a = k*2.4 + i*.72 + rand(-.14,.14);
+      const start = fork.clone().lerp(tip,q);
+      const shade = tint.clone().multiplyScalar(.61 + .58*q + .16*(cos(a)-sin(a)));
+      if (pine) {
+        const length = radius * (.28 + .52*(1-q*q)) * rand(.84,1.01);
+        conifers.push([start.x,start.y,start.z,length*1.31,length,a,shade,rand(.84,1.42)-q*.63,.17*sin(a)]);
+      } else {
+        const extension = (.34-.18*q*q)*radius;
+        const end = start.clone().add(vec(extension*sin(a),rand(.12,.53),extension*cos(a)));
+        limb([start,end],[r*.39,.019],trunk,3);
+        for (let b=0; b<(low?3:5); b++) {
+          const size = radius * rand(.37,.53);
+          crowns.push([end.x,end.y,end.z,size*1.24,size,a + b*1.81,shade,rand(.18,1.45),rand(-.47,.47)]);
+        }
+      }
+    }
+    if (floor() < .87) thicket(x+floor(-2,2),z+floor(-2,2),floor(.69,1.98));
+  }
+  for (let k=0; k<(low ? 540 : 810); k++) {
+    const x=floor(-64,64), z=floor(-64,64);
+    const edge=Math.max(Math.abs(x),Math.abs(z));
+    if (edge > 38) thicket(x,z,floor(.56,edge>50 ? 3.05 : 1.81));
+  }
+  const timber = finish(new THREE.MeshLambertMaterial({map:bark,vertexColors:true}));
+  timber.name='Forest edge trunks';
+  timber.castShadow = timber.receiveShadow = true;
+  scene.add(timber);
+  cards(scene,'Cedar boughs',branches,leafMaterial(cedar,clock,.016,.24),conifers,true);
+  cards(scene,'Forest edge crowns',branches,leafMaterial(leaf,clock,.013,.25),crowns,true);
+  cards(scene,'Understory',branches,leafMaterial(leaf,clock,.024,.22),shrubs);
+}
+
+// Beyond the first few rows of volumetric trees, face each silhouette toward
+// the player around its own vertical axis. No edge can be seen from the map.
+function hillsideMaterial(map) {
+  const mat = new THREE.MeshLambertMaterial({map,alphaTest:.265});
+  mat.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+        vec2 eye = normalize(cameraPosition.xz - instanceMatrix[3].xz);
+        transformed.xz = vec2(eye.y, -eye.x) * position.x;`
+    );
+  };
+  return mat;
+}
+
 // Tree lines on the mountain slopes use foliage baked to two silhouettes.
-function forestMap(rand, leaf, cedar) {
+function forestMap(rand, leaf, cedar, undergrowth) {
   return texture(512, 512, ctx => {
-    stroke(ctx, '#514338', 16, 256, 514, 256, 58);
+    // In a tall cedar the texture is stretched vertically. Keep the trunk
+    // rooted and narrow, with light hitting one side of each whorl.
+    stroke(ctx, '#403326', cedar ? 16 : 11, 256, 514, 256, 48);
+    stroke(ctx, '#816849', cedar ? 5 : 4, 251, 514, 251, 192);
+    for (let j=0;j<14;j++) {
+      ctx.save();
+      ctx.translate(256+rand(-58,58),505);
+      ctx.rotate(rand(-1.06,1.06));
+      const s=rand(61,147);
+      ctx.drawImage(undergrowth.image,-s*.5,-s,s,s);
+      ctx.restore();
+    }
     for (let i = 0; i < 82; i++) {
       const k = i / 82, dir = i % 2 === 0 ? 1 : -1;
       ctx.save();
       if (cedar) {
-        const w = (1 - k) * rand(95, 205) + 14;
-        ctx.translate(256, 368 - 342 * k);
-        ctx.rotate(dir * (1.36 + rand(-.13, .46) - .61 * k));
-        ctx.drawImage(leaf.image, -.31*w, -w, .62*w, w);
+        const w = (1 - k**1.48) * rand(106, 219) + 11;
+        const offset=8*sin(k*11)+dir*rand(-6,8);
+        ctx.translate(256+offset, 344 - 315 * k);
+        ctx.rotate(dir * (1.69 + rand(-.14, .27) - .61 * k));
+        ctx.drawImage(leaf.image, -.165*w, -w, .33*w, w);
       } else {
         const theta = k * TAU;
         const x = rand(99, 166) * cos(theta), y = rand(38, 116) * sin(theta);
@@ -355,38 +532,46 @@ function forestMap(rand, leaf, cedar) {
       ctx.restore();
     }
     ctx.globalCompositeOperation = 'source-atop';
-    const grad = ctx.createLinearGradient(0, 0, 170, 411);
-    grad.addColorStop(0, '#b8e39619');
-    grad.addColorStop(.41, cedar ? '#124a45a2' : '#11413657');
-    grad.addColorStop(1, '#0d261ce5');
+    const grad = ctx.createLinearGradient(107, 36, 307, 413);
+    grad.addColorStop(0, '#cee88337');
+    grad.addColorStop(.41, cedar ? '#174b423a' : '#11413619');
+    grad.addColorStop(1, '#101e1c91');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
+    // Small overlapping sprays break up the flat silhouette at medium range.
+    const light = randomSource(cedar?961:603);
+    for(let i=0;i<310;i++){
+      const y=light(31,385), side=light(-1,1);
+      const x=256+side*(cedar?223-y*.07:203)*(cedar?y/380:1);
+      const size=light(25,78);
+      const bright=cos(y*.13+side*3)>.13 && light()>.26;
+      oval(ctx,bright?'#bfdb6127':'#09261938',x,y,size*.54,size*.14,side*.29);
+      ctx.drawImage(leaf.image,x-size*.53,y-size*.47,size,size*.64);
+    }
   });
 }
 
-function woodlands(scene, low, clock, leaf) {
+function woodlands(scene, low, clock, leaf, bark, branches, treeShadow) {
   const rand = randomSource(218);
-  const tall = [], broad = [], shrubs = [];
-  for (let i = 0; i < (low ? 1600 : 2500); i++) {
-    const x = rand(-109, 109), z = rand(-109, 109);
-    if (Math.max(Math.abs(x), Math.abs(z)) < 42 || x*x + z*z > 116*116) continue;
-    const cedar = sin(x*.18) + sin(z*.24) + rand(-.74, .74) > 0;
-    const h = cedar ? rand(7, 17) : rand(6.2, 12.5);
-    const w = h * (cedar ? rand(.22, .45) : rand(.84, 1.41));
-    const tint = color(cedar ? '#afdad7' : '#d3efcf').multiplyScalar(rand(.53, 1.15));
-    const heading = Math.atan2(x, z) + rand(-.58, .58);
-    const y = ground(x,z) - .62;
-    (cedar ? tall : broad).push([x, y, z, w, h, heading, tint, 0, rand(-.085, .085)]);
-    if (Math.max(Math.abs(x), Math.abs(z)) < 67) {
-      shrubs.push([x, y, z, w + 2.7, rand(2.4, 5.8), heading, tint]);
-    }
+  const conifer = cedarMap(rand);
+  forestEdge(scene,low,clock,leaf,conifer,bark,branches,treeShadow);
+  const tall = [], broad = [];
+  for (let i = 0; i < (low ? 2600 : 3900); i++) {
+    const x = rand(-130,130), z = rand(-130,130);
+    if (Math.max(Math.abs(x), Math.abs(z)) < 55 || x*x+z*z > 144*144) continue;
+    const cedar = sin(x*.18) + sin(z*.24) + rand(-1.13,1.13) > 0;
+    const h = cedar ? rand(9,19) : rand(8,14.5);
+    const w = h * (cedar ? rand(.31,.56) : rand(.73,1.16));
+    if (clearance(x,z) < w*.5+.18) continue;
+    const tint = color(cedar ? '#c8e6d2' : '#d3efcf').multiplyScalar(rand(.57,1.18));
+    const y = ground(x,z) - 1.32;
+    (cedar ? tall : broad).push([x,y,z,w,h,0,tint]);
   }
   for (const [cedar, instances] of [[true, tall], [false, broad]]) {
-    const map = forestMap(rand, leaf, cedar);
-    const mat = leafMaterial(map, clock, 0);
+    const map = forestMap(rand, cedar ? conifer : leaf, cedar, leaf);
+    const mat = hillsideMaterial(map);
     cards(scene, cedar ? 'Cedar belt' : 'Mixed woodland', cardGeometry(), mat, instances);
   }
-  cards(scene, 'Forest floor', cardGeometry(true), leafMaterial(leaf, clock, 0, .19), shrubs);
 }
 
 function paddies(scene, low, clock) {
@@ -420,7 +605,7 @@ function paddies(scene, low, clock) {
 function bladeGeometry(low) {
   const rand = randomSource(294);
   const p = [], uv = [], normals = [], tint = [], indices = [];
-  for (let i = 0; i < (low ? 6 : 11); i++) {
+  for (let i = 0; i < (low ? 4 : 8); i++) {
     const theta = i * 2.4, x = cos(theta), z = sin(theta);
     const h = rand(.59, 1.08), bend = rand(.22, .72);
     const width = rand(.018, .037);
@@ -447,7 +632,7 @@ function meadow(scene, low, clock) {
   const rand = randomSource(392);
   const grass = [], flowers = [], blades = [];
   function tuft(x, z, h, wet = false) {
-    if (inRice(x,z) || inCanal(x,z)) return;
+    if (inRice(x,z) || inCanal(x,z) || clearance(x,z) < .55) return;
     const bloom = !wet && rand() < .078;
     if (bloom) h = rand(.23, .38);
     const grassColor = color(wet ? '#d5f5a3' : '#fffdd1').multiplyScalar(rand(.71,1.18));
@@ -457,7 +642,7 @@ function meadow(scene, low, clock) {
       x, ground(x,z) - .049, z, h * rand(.46, .83) + .066, h, rand(0, TAU), grassColor
     ]);
   }
-  for (let i = 0; i < (low ? 10500 : 21200); i++) {
+  for (let i = 0; i < (low ? 9200 : 18100); i++) {
     const x = rand(-42, 42), z = rand(-42, 42);
     if (!road(x,z)) tuft(x, z, rand(.12, .32) + .05 * sin(x*.72 + z*1.11));
   }
@@ -602,11 +787,13 @@ function dragonflies(scene) {
   };
 }
 
-export function addNature(scene, low = false) {
+export function addNature(scene, low = false, treeShadow) {
   const clock = { value: 0 };
   const leaf = leafMap(randomSource(241));
-  roadsideTrees(scene, low, clock, leaf);
-  woodlands(scene, low, clock, leaf);
+  const bark = barkMap(randomSource(383));
+  const branches = branchGeometry(low);
+  roadsideTrees(scene, low, clock, leaf, bark, branches);
+  woodlands(scene, low, clock, leaf, bark, branches, treeShadow);
   paddies(scene, low, clock);
   meadow(scene, low, clock);
   const wildlife = [egret(scene, 14.5, -1), egret(scene, -23.2, 1), dragonflies(scene)];

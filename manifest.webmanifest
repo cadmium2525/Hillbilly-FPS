@@ -1,0 +1,19 @@
+{
+  "name": "ど田舎FPS ｜ 里山ペイントバトル",
+  "short_name": "ど田舎FPS",
+  "description": "田んぼと土の用水路に隠れて遊ぶ、夏の山村のペイントボールゲーム。",
+  "lang": "ja",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#071523",
+  "theme_color": "#071422",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "./assets/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/app-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const base = fileURLToPath(new URL('../', import.meta.url));
-const allowed = ['index.html', 'style.css', 'src/', 'vendor/', 'output/imagegen/', 'assets/'];
+const allowed = ['index.html', 'style.css', 'manifest.webmanifest', 'sw.js', 'precache.js', 'src/', 'vendor/', 'output/imagegen/', 'assets/'];
 const mime = {'.js':'text/javascript', '.css':'text/css', '.html':'text/html', '.webp':'image/webp', '.svg':'image/svg+xml', '.png':'image/png'};
 const server = createServer((req, res) => {
   try {
@@ -14,7 +14,7 @@ const server = createServer((req, res) => {
     const file = path.join(base, name);
     const stat = statSync(file);
     if (!stat.isFile()) throw Error();
-    res.writeHead(200, {'Content-Type': mime[path.extname(name)] || 'application/octet-stream', 'Content-Length':stat.size});
+    res.writeHead(200, {'Content-Type': name==='manifest.webmanifest'?'application/manifest+json':mime[path.extname(name)] || 'application/octet-stream', 'Content-Length':stat.size});
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
   } catch { res.writeHead(404).end(); }
 });

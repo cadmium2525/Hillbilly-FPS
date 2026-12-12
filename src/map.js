@@ -41,6 +41,12 @@ export const trees = [
 ].map(([x,z,r])=>({x,z,r}));
 const rect = (x,z,w,d,h) => ({x,z,w,d,h,y:ground(x,z)-.1});
 export const houses = [rect(-26,-9,9.6,6.4,4.35),rect(27,9.3,8,6.2,4.25),rect(11.5,-28,8.6,6.8,4.5)];
+// Exterior homes have no collision proxy. Reserve their full yards for the
+// vegetation pass, including the eaves and a clear strip around each wall.
+export const villageHouses = [[-11,-42],[24,-43],[43,18],[-43,-21],[-19,42]].map(([x,z],i)=>{
+  const width=8+i%3,depth=6.4;
+  return {x,z,y:ground(x,z)-.2,width,depth,w:width+3.3,d:depth+3.3,h:i===0||i===3?7.05:4.55};
+});
 export const bales = [
   [-8.5,16.9,3,1.35,1.45],[13,16.7,2.4,1.3,1.42],[-17,11,1.3,2.6,1.37],
   [4.45,8.5,1.4,3,1.64],[-11,.1,2.7,1.45,1.54],[17.9,2,1.5,3.1,1.65],

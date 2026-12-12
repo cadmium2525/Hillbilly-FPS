@@ -3,7 +3,7 @@ import { ground, obstacles } from './map.js';
 import { addLandscape } from './landscape.js';
 import { addFarm } from './farm.js';
 import { addNature } from './foliage.js';
-import { createAvatar, createViewmodel } from './characters.js';
+import { createAvatar, createViewmodel, prepareCharacters } from './characters.js';
 
 const ink=[0x06fce3,0xff620e];
 function lights(scene,shadow) {
@@ -164,9 +164,9 @@ export class Field {
     this.resize();
     lights(this.scene,!low);
     lights(this.handsScene,false);
-    this.land=await addLandscape(this.scene,low);
+    [this.land]=await Promise.all([addLandscape(this.scene,low),prepareCharacters()]);
     addFarm(this.scene,low);
-    this.nature=addNature(this.scene,low);
+    this.nature=addNature(this.scene,low,this.land.treeShadow);
     this.contacts=contactShadows(this.scene);
     this.fx=effects(this.scene,low);
     this.hands=createViewmodel();

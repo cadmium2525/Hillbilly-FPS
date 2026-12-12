@@ -3,6 +3,7 @@ import { Controls } from './input.js';
 import { Soundscape } from './audio.js';
 import { Hud, modes, elapsed } from './hud.js';
 import { drawIcons, icon } from './icons.js';
+import { setupApp } from './install.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world'), modal=$('modal');
@@ -52,6 +53,7 @@ for(const key of Object.keys(options)){
 $('quick').onclick=()=>change('comfort',!options.comfort);
 $('sound').onclick=()=>{change('audio',!options.audio);audio.play('select');};
 $('fullscreen').hidden=!document.fullscreenEnabled;
+setupApp();
 $('fullscreen').onclick=async()=>{
   try{
     if(document.fullscreenElement)await document.exitFullscreen();
