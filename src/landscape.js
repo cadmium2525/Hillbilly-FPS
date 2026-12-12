@@ -152,6 +152,7 @@ function soil(scene,atlas,low,light) {
     `);
   };
   const mesh=new T.Mesh(geo,mat);
+  mesh.userData.paintSurface='soil';
   mesh.receiveShadow=true;
   scene.add(mesh);
 }

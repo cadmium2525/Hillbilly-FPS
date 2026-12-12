@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { ground, obstacles, LIMIT } from './map.js';
+import { ground, LIMIT } from './map.js';
+import { createPaintLayer } from './paint.js';
 import { addLandscape } from './landscape.js';
 import { addFarm } from './farm.js';
 import { addNature } from './foliage.js';
@@ -68,60 +69,28 @@ function contactShadows(scene) {
     shadows.instanceMatrix.needsUpdate=true;
   };
 }
-function decalNormal(p) {
-  let delta=Math.abs(p.y-ground(p.x,p.z));
-  const g=(x,z)=>ground(p.x+x,p.z+z);
-  const n=new T.Vector3(g(-.05,0)-g(.05,0),.1,g(0,-.05)-g(0,.05)).normalize();
-  for(const o of obstacles) {
-    if(Math.abs(p.x-o.x)>o.w/2+.01 || Math.abs(p.z-o.z)>o.d/2+.01 || p.y<o.y || p.y>o.y+o.h+.01) continue;
-    const local=[p.x-o.x,p.y-o.y-o.h/2,p.z-o.z];
-    [o.w,o.h,o.d].forEach((width,k)=>{
-      const dist=Math.abs(Math.abs(local[k])-width/2);
-      if (dist<delta) {delta=dist;n.set(0,0,0).setComponent(k,Math.sign(local[k]));}
-    });
-  }
-  return n;
-}
 function effects(scene,low){
   const dummy=new T.Object3D();
-  const count=low?40:100;
-  const marks=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
-    map:paintTexture(),alphaTest:.45,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2
-  }),count);
+  const marks=createPaintLayer(scene,paintTexture(),low?40:100);
   const balls=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial(),384);
   const dots=[];
-  let cursor=0;
-  for(const mesh of [marks,balls]){
-    mesh.frustumCulled=false;
-    mesh.count=0;
-    mesh.setColorAt(0,new T.Color());
-    scene.add(mesh);
-  }
+  balls.frustumCulled=false;
+  balls.count=0;
+  balls.setColorAt(0,new T.Color());
+  scene.add(balls);
   const colors=ink.map(c=>new T.Color(c));
-  const face=new T.Vector3(0,0,1);
   function stamp(e) {
-    if(e.type==='splat'){
-      const n=decalNormal(e);
-      dummy.position.set(e.x,e.y,e.z).addScaledVector(n,.013);
-      dummy.quaternion.setFromUnitVectors(face,n);
-      dummy.rotateZ(Math.random()*6.28);
-      dummy.scale.setScalar(.38+Math.random()*.25);
-      dummy.updateMatrix();
-      marks.setMatrixAt(cursor,dummy.matrix);
-      marks.setColorAt(cursor,colors[e.team]);
-      marks.count=Math.min(count,marks.count+1);
-      cursor=(cursor+1)%count;
-      marks.instanceMatrix.needsUpdate=marks.instanceColor.needsUpdate=true;
-    }
+    if(e.type==='splat') marks.stamp(e,colors[e.team]);
     for(let i=0;i<(low?6:12);i++) dots.push({
       x:e.x,y:e.y,z:e.z,vx:Math.random()*4-2,vy:Math.random()*4,vz:Math.random()*4-2,
       life:.17+Math.random()*.24,team:e.team
     });
   }
   return {
-    reset(){dots.length=cursor=marks.count=0;},
+    reset(){dots.length=0;marks.reset();},
     update(sim,events,dt) {
       for(const e of events) if(e.type==='splat'||(e.type==='hit' && e.target!==0)) stamp(e);
+      marks.flush();
       balls.count=0;
       function add(p,size){
         if(balls.count>=384)return;

@@ -247,6 +247,7 @@ function builder(maps, low) {
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = 'Farm • ' + key;
+      if (key !== 'hydrangea') mesh.userData.paintSurface = 'farm';
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }

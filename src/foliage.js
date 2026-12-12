@@ -416,6 +416,7 @@ function roadsideTrees(scene, low, clock, leaf, bark, branches) {
   const leaves = leafMaterial(leaf, clock, .012, .235);
   for (const {finish,foliage} of groves.values()) {
     const wood = finish(timber);
+    wood.userData.paintSurface = 'bark';
     wood.castShadow = wood.receiveShadow = true;
     wood.name = 'Zelkova branches';
     scene.add(wood);
