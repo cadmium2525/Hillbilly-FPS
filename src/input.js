@@ -39,6 +39,11 @@ export class Controls {
       if(this.enabled && document.pointerLockElement===canvas) this.look(e.movementX,e.movementY,false);
     });
     for(const surface of [canvas,this.stick,...document.querySelectorAll('#touch button')]) {
+      // These controls use pointer events. Suppress Safari's native tap
+      // gestures here without cancelling clicks on menus or the pause button.
+      surface.addEventListener('touchend',e=>{
+        if(e.cancelable)e.preventDefault();
+      },{passive:false});
       surface.addEventListener('pointerdown',e=>{
         if(!this.enabled || e.button!==0)return;
         e.preventDefault();

@@ -6,6 +6,7 @@
   -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;color-scheme:dark
 }
 *{box-sizing:border-box}
+html,body,main,dialog,dialog::backdrop,#home,#loading{touch-action:manipulation}
 [hidden]{display:none!important}
 body,h1,h2,h3,p{margin:0}
 body,main,#loading,#world,#hud{position:fixed;inset:0;overflow:hidden;width:100%;height:100%;overscroll-behavior:none}
@@ -105,7 +106,8 @@ select{padding:4px 12px;background:#0f2638;border-radius:6px;border:1px solid #f
 .secondary,.pair button{background:#ffffff0e;color:white;margin-top:12px;border:1px solid #fff3;font-size:16px}
 .pair{display:flex;gap:12px}
 #record{font-size:24px;color:var(--aqua);font-weight:800;margin-top:12px}
-#shareStatus{margin-top:6px;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+#shareStatus{margin-top:6px;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere;white-space:pre-line}
+#result .pair button{font-size:clamp(13px,3.5vw,16px);letter-spacing:0;gap:.25em}
 #shareStatus:empty{display:none}
 /* Playfield */
 #world,#hud,#hud button{touch-action:none;-webkit-touch-callout:none}

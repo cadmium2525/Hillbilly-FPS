@@ -141,14 +141,17 @@ function finish(){
   $('shareStatus').textContent='';
   showPage('result');
 }
-async function share(){
-  const label=match.mode==='team'?'チーム戦で'+(match.won?'勝利！':'奮闘！'):'エンドレス戦で';
-  const text='ど田舎FPS ｜ '+label+match.player.kills+'人撃破！ #ど田舎FPS';
+async function share(copyOnly=false){
+  const team=match.mode==='team';
+  const label=team?'チーム戦 '+(match.won?'勝利！':'敗北'):'エンドレス戦';
+  const text='ど田舎FPS ｜ '+label+' '+match.player.kills+'人撃破！\n'+$('record').textContent+' #ど田舎FPS';
   const url=location.protocol==='https:'?location.origin+location.pathname:'';
   const message=text+(url?'\n'+url:'');
-  if(navigator.share){
+  $('shareStatus').textContent='';
+  if(!copyOnly && navigator.share){
     try{
-      await navigator.share({title:'ど田舎FPS',text,...(url?{url}:{})});
+      // Some share targets discard the text when a separate URL is supplied.
+      await navigator.share({text:message});
       return;
     }catch(e){if(e.name==='AbortError')return;}
   }
@@ -212,7 +215,8 @@ for(const btn of document.querySelectorAll('[data-mode]')){
 $('pause').onclick=pause;
 $('resume').onclick=resume;
 $('again').onclick=()=>start(match.mode);
-$('share').onclick=share;
+$('share').onclick=()=>share();
+$('copyScore').onclick=()=>share(true);
 window.addEventListener('blur',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 window.addEventListener('resize',()=>{
