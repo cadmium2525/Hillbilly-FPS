@@ -1,0 +1,160 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Simulation, MAG, GOAL, RELOAD_TIME } from '../src/simulation.js';
+import { canalX, ground, LIMIT, bales } from '../src/map.js';
+
+function at(a, x, z) {
+  Object.assign(a, { x, y: ground(x, z), z });
+}
+
+test('practice has moving targets, working ball travel, paint and respawn', () => {
+  const s = new Simulation('practice');
+  const victim = s.actors[1], other = s.actors[2];
+  const start = other.x;
+  const shots = s.step(.08, { fire: true });
+  assert.equal(shots[0].type, 'shot');
+  assert.equal(s.balls.length, 1);
+  assert.equal(victim.paint, 0);
+  const events = s.step(.85, { fire: true });
+  assert.equal(events.filter(e => e.type === 'hit').length, 5);
+  const out = events.find(e => e.type === 'out');
+  assert.equal(out.source, 0);
+  assert.equal(out.target, victim.id);
+  assert.equal(victim.paint, 100);
+  assert.equal(victim.alive, false);
+  assert.equal(s.player.kills, 1);
+  assert.notEqual(start, other.x);
+  assert.ok(s.step(2.1).some(e => e.type === 'spawn' && e.source === victim.id));
+  assert.equal(victim.paint, 0);
+  assert.equal(victim.alive, true);
+  assert.equal(s.over, false);
+  assert.equal(s.player.paint, 0);
+});
+
+test('shots consume paintballs and manual and automatic reloads gate fire', () => {
+  const s = new Simulation('practice');
+  s.step(.05, { fire: true });
+  assert.equal(s.player.ammo, MAG - 1);
+  s.step(.05, { reload: true });
+  assert.ok(s.player.reload > 0);
+  assert.equal(s.step(.9, { fire: true }).filter(e => e.type === 'shot').length, 0);
+  s.step(RELOAD_TIME);
+  assert.equal(s.player.ammo, MAG);
+  s.player.ammo = 1;
+  s.step(.1, { fire: true });
+  assert.equal(s.player.ammo, 0);
+  assert.ok(s.player.reload > 0);
+  s.step(RELOAD_TIME);
+  assert.equal(s.player.ammo, MAG);
+});
+
+test('prone in an earthen canal or rice hides, firing reveals, disguising fools bots', () => {
+  const s = new Simulation('endless');
+  const a = s.player;
+  at(a, canalX(10), 10);
+  s.step(.1, { prone: true });
+  assert.equal(a.hidden, true);
+  assert.equal(a.prone, true);
+  s.step(.1, { fire: true });
+  assert.equal(a.hidden, false);
+  assert.equal(a.prone, true);
+  s.step(1.4);
+  assert.equal(a.hidden, true);
+  at(a, 8, 12);
+  s.step(.1);
+  assert.equal(a.hidden, true);
+  at(a, 2, 24);
+  s.step(.1);
+  assert.equal(a.hidden, false);
+  s.step(.1, { disguise: true });
+  assert.equal(a.disguised, true);
+  assert.equal(a.prone, false);
+  assert.equal(a.hidden, true);
+  // Disguise stops acquisition, but cannot erase paintballs already in flight.
+  s.step(2);
+  const before = a.paint;
+  const events = s.step(15);
+  assert.ok(!events.some(e => e.type === 'shot'));
+  assert.equal(a.paint, before);
+  s.step(.1, { fire: true });
+  assert.equal(a.disguised, false);
+  assert.equal(a.hidden, false);
+});
+
+test('endless hiding earns no points and toggling disguise cannot cancel shot exposure', () => {
+  const s = new Simulation('endless', 13);
+  const idle = s.step(40, { disguise: true });
+  assert.equal(idle.length, 0);
+  assert.equal(s.player.kills, 0);
+  assert.deepEqual(s.scores, [0, 0]);
+  s.step(.1, { fire: true, pitch: -1 });
+  s.step(.1, { disguise: true });
+  assert.ok(s.player.disguised);
+  assert.ok(!s.player.hidden);
+  s.step(1.3);
+  assert.ok(s.player.hidden);
+});
+
+test('bales block travel, sight and paintballs, and movement stays in bounds', () => {
+  const s = new Simulation('endless');
+  const a = s.player, b = s.actors[1];
+  const bale = bales.find(o => o.h > 1.6);
+  at(a, bale.x, bale.z + 3);
+  at(b, bale.x, bale.z - 3);
+  a.protection = 0;
+  s.scan(b);
+  assert.equal(b.target, null);
+  const events = s.step(.1, { fire: true, pitch: -.25 });
+  assert.ok(events.some(e => e.type === 'splat' && e.source === 0));
+  assert.equal(b.paint, 0);
+  s.step(1, { forward: 1 });
+  assert.ok(a.z > bale.z + bale.d / 2);
+  at(a, LIMIT - .5, 20);
+  s.step(.5, { right: 1 });
+  assert.ok(a.x < LIMIT);
+});
+
+test('patrol completes a tight turn instead of stopping just short of the waypoint', () => {
+  const s = new Simulation('endless', 35), bot = s.actors[2];
+  // Southeast corner of the tree on the northern cross-path.
+  at(bot, -4.4894, -15.05855);
+  bot.goal = { x: -23.83, z: 22, expires: 100 };
+  s.step(2, { disguise: true });
+  assert.ok(bot.z > -12, 'bot should continue around the tree');
+});
+
+test('team play is repeatable and first to goal ends the match', () => {
+  const s = new Simulation('team', 12), copy = new Simulation('team', 12);
+  for (const team of [0, 1]) assert.equal(s.actors.filter(a => a.team === team).length, 4);
+  assert.ok(s.actors.some(a => a.team === 2));
+  const events = s.step(120);
+  assert.deepEqual(events, copy.step(120));
+  assert.ok(events.some(e => e.type === 'spawn'));
+  assert.ok(events.some(e => e.type === 'hit'));
+  assert.ok(s.over);
+  assert.equal(Math.max(...s.scores), GOAL);
+  assert.equal(s.won, s.scores[0] === GOAL);
+  assert.ok(s.actors.filter(a => a.team === 2).every(a => a.paint === 0));
+  const t = s.time;
+  assert.deepEqual(s.step(.1, { fire: true }), []);
+  assert.equal(s.time, t);
+});
+
+test('endless cleans paint on elimination, adds opponents and ends on the first loss', () => {
+  const s = new Simulation('endless');
+  const a = s.player, b = s.actors[1];
+  a.paint = 60;
+  for (let k = 1; k <= 15; k++) {
+    for (let i = 0; i < 5; i++) s.hit(a, b, b);
+    assert.equal(a.kills, k);
+    assert.equal(a.paint, Math.max(0, 60 - k * 20));
+    assert.equal(s.actors.filter(t => t.team === 1).length, Math.min(6, 2 + Math.floor(k / 3)));
+    s.revive(b);
+  }
+  s.step(90);
+  assert.ok(s.over);
+  assert.equal(a.deaths, 1);
+  assert.equal(a.paint, 100);
+  assert.equal(a.respawn, 0);
+  assert.equal(s.won, false);
+});
